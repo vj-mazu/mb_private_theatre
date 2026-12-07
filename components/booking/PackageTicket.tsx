@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'framer-motion';
 import { Cake, Check } from 'lucide-react';
 import { cn } from '@/components/ui';
-import { inr } from '@/lib/booking-rules';
+import { groupKidsVariants, inr } from '@/lib/booking-rules';
 
 export interface BookPackage {
   id: number | null; name: string; tagline: string; includes: string[]; price: number; original_price: number | null;
@@ -27,6 +27,10 @@ export function PackageTicket({ items, value, onChange, theatreName }: {
   const reduce = useReducedMotion();
   const index = Math.max(0, items.findIndex((it) => it.id === value));
   const it = items[index];
+  // Tabs are the main packages; "Kids Premium" sits under "Premium" as an Adult / Kids switch.
+  const groups = groupKidsVariants(items);
+  const gi = Math.max(0, groups.findIndex((g) => g.main.id === it?.id || g.kids?.id === it?.id));
+  const group = groups[gi];
   const [printing, setPrinting] = useState(true);
   const first = useRef(true);
 
@@ -54,17 +58,27 @@ export function PackageTicket({ items, value, onChange, theatreName }: {
           </span>
         </div>
         <div role="radiogroup" aria-label="Package" className="no-scrollbar flex gap-1 overflow-x-auto rounded-2xl bg-white/10 p-1">
-          {items.map((x, k) => (
-            <button key={x.id ?? 'custom'} role="radio" aria-checked={k === index} onClick={() => onChange(x.id)}
-              className={cn('relative min-w-0 flex-1 whitespace-nowrap rounded-xl px-2 py-2 text-sm font-semibold transition-colors sm:px-4 sm:py-2.5', k === index ? 'text-navy' : 'text-white/75 hover:text-white')}>
-              {k === index && <motion.span layoutId="ticket-tab" className="absolute inset-0 rounded-xl bg-cream-card shadow" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
-              <span className="relative flex flex-col items-center justify-center leading-tight sm:flex-row sm:gap-1.5">
+          {groups.map(({ main: x }, k) => (
+            <button key={x.id ?? 'custom'} role="radio" aria-checked={k === gi} onClick={() => k !== gi && onChange(x.id)}
+              className={cn('relative min-w-0 flex-1 rounded-xl px-1.5 py-2 text-[13px] font-semibold sm:whitespace-nowrap sm:text-sm transition-colors sm:px-4 sm:py-2.5', k === gi ? 'text-navy' : 'text-white/75 hover:text-white')}>
+              {k === gi && <motion.span layoutId="ticket-tab" className="absolute inset-0 rounded-xl bg-cream-card shadow" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+              <span className="relative flex flex-col items-center justify-center text-center leading-tight sm:flex-row sm:gap-1.5">
                 {x.name}
-                <span className={cn('text-xs font-medium', k === index ? 'text-navy-soft' : 'text-white/50')}>{inr(x.price)}</span>
+                <span className={cn('text-xs font-medium', k === gi ? 'text-navy-soft' : 'text-white/50')}>{inr(x.price)}</span>
               </span>
             </button>
           ))}
         </div>
+        {group?.kids && (
+          <div role="radiogroup" aria-label={`${group.main.name} for`} className="mt-2 flex gap-1 rounded-2xl bg-white/10 p-1">
+            {[{ label: 'Adult', x: group.main }, { label: 'Kids', x: group.kids }].map(({ label, x }) => (
+              <button key={label} role="radio" aria-checked={x.id === it.id} onClick={() => onChange(x.id)}
+                className={cn('flex-1 rounded-xl px-3 py-2 text-sm font-semibold transition-colors', x.id === it.id ? 'bg-cream-card text-navy shadow' : 'text-white/75 hover:text-white')}>
+                {label} <span className={cn('text-xs font-medium', x.id === it.id ? 'text-navy-soft' : 'text-white/50')}>{inr(x.price)}</span>
+              </button>
+            ))}
+          </div>
+        )}
         {/* Paper slot */}
         <div className="mx-3 mt-4 h-3 rounded-full bg-[#04101d] shadow-[inset_0_2px_4px_rgba(0,0,0,0.8),0_1px_0_rgba(255,255,255,0.08)] sm:mx-6" />
       </div>
@@ -80,7 +94,7 @@ export function PackageTicket({ items, value, onChange, theatreName }: {
               animate={reduce ? { opacity: 1 } : { y: ['-101%', '-78%', '-76%', '-52%', '-50%', '-26%', '-24%', '0%'], rotateX: [-16, -16, -14, -12, -10, -8, -6, 0] }}
               exit={reduce ? { opacity: 0 } : { y: 40, rotate: -4, opacity: 0, transition: { duration: 0.3, ease: [0.4, 0, 1, 1] } }}
               transition={{ duration: PRINT_S, times: [0, 0.18, 0.26, 0.44, 0.52, 0.7, 0.78, 1], ease: 'easeOut' }}>
-              <Ticket it={it} n={index} theatreName={theatreName} stamped={!printing} />
+              <Ticket it={it} n={gi} theatreName={theatreName} stamped={!printing} />
             </motion.div>
           </AnimatePresence>
         </div>

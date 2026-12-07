@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { Instagram } from 'lucide-react';
 
 /** Extracts the post/reel shortcode from any Instagram reel or post URL. */
-export function reelCode(url: string): string | null {
+function reelCode(url: string): string | null {
   const m = url.match(/instagram\.com\/(?:[\w.]+\/)?(?:reel|reels|p|tv)\/([\w-]+)/i);
   return m ? m[1] : null;
 }

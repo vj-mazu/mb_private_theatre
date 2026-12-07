@@ -7,8 +7,9 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Menu, X, Phone, Instagram, MapPin, MessageCircle, ChevronDown, ArrowRight } from 'lucide-react';
 import { Logo } from './Logo';
 import { cn } from '@/components/ui';
+import { branchCalls } from '@/lib/contacts';
 
-export const NAV_LINKS = [
+const NAV_LINKS = [
   { href: '/', label: 'Home' },
   { href: '/our-story', label: 'Our story', mega: true },
   { href: '/#theatres', label: 'Venues' },
@@ -21,10 +22,10 @@ export const NAV_LINKS = [
 
 interface Business { phone: string; whatsapp: string; instagram: string; email: string }
 
-function quickLinks(b: Business) {
+function quickLinks(b: Business, branches: any[]) {
   const wa = b.whatsapp?.replace(/\D/g, '');
   return [
-    b.phone && { href: `tel:${b.phone.replace(/\s/g, '')}`, label: 'Call us', sub: b.phone, icon: Phone, tone: 'bg-brand-600' },
+    ...branchCalls(branches, b.phone).map((c) => ({ href: c.href, label: `Call ${c.name}`, sub: c.phone, icon: Phone, tone: 'bg-brand-600' })),
     wa && { href: `https://wa.me/${wa}?text=${encodeURIComponent('Hi Movie Bash, I would like to book a celebration.')}`, label: 'WhatsApp', sub: 'Chat with us', icon: MessageCircle, tone: 'bg-[#25D366]' },
     b.instagram && { href: b.instagram, label: 'Instagram', sub: 'See real setups', icon: Instagram, tone: 'bg-gradient-to-br from-[#F58529] via-[#DD2A7B] to-[#8134AF]' },
   ].filter(Boolean) as { href: string; label: string; sub: string; icon: any; tone: string }[];
@@ -79,7 +80,7 @@ export function SiteHeader({ business, branches, bar }: { business: Business; br
 
   const showMega = () => { clearTimeout(closeTimer.current); setMega(true); };
   const hideMega = () => { closeTimer.current = setTimeout(() => setMega(false), 160); };
-  const links = quickLinks(business);
+  const links = quickLinks(business, branches);
 
   return (
     <>
@@ -176,10 +177,10 @@ export function SiteHeader({ business, branches, bar }: { business: Business; br
                     <Link href={l.href} onClick={() => setOpen(false)} className="block rounded-xl px-3 py-3 text-base font-medium text-navy hover:bg-brand-50">{l.label}</Link>
                   </motion.div>
                 ))}
-                <div className="mt-3 grid grid-cols-3 gap-2 border-t border-line pt-4">
+                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-4">
                   {links.map((q) => (
                     <a key={q.label} href={q.href} target={q.href.startsWith('http') ? '_blank' : undefined} rel="noreferrer"
-                      className="flex flex-col items-center gap-1.5 rounded-2xl border border-line bg-white py-3 text-xs font-semibold">
+                      className="flex flex-col items-center gap-1.5 rounded-2xl border border-line bg-white px-2 py-3 text-center text-xs font-semibold">
                       <span className={cn('flex h-9 w-9 items-center justify-center rounded-xl text-white', q.tone)}><q.icon className="h-4 w-4" /></span>{q.label}
                     </a>
                   ))}

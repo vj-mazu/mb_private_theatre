@@ -1,10 +1,16 @@
-import { Star, Quote } from 'lucide-react';
+import { Quote } from 'lucide-react';
 
-function Stars({ n = 5, className = 'h-4 w-4' }: { n?: number; className?: string }) {
+const STAR = 'M12 2.5l2.9 6.1 6.6.8-4.9 4.5 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6-4.9-4.5 6.6-.8z';
+
+/** Five stars as one small SVG (the reviews strip repeats many cards, so this keeps the page light). */
+function Stars({ n = 5, className = 'h-4' }: { n?: number; className?: string }) {
   return (
-    <span className="flex gap-0.5" role="img" aria-label={`${n} out of 5 stars`}>
-      {Array.from({ length: 5 }).map((_, i) => <Star key={i} className={`${className} ${i < n ? 'fill-amber-400 text-amber-400' : 'text-line'}`} />)}
-    </span>
+    <svg viewBox="0 0 120 24" className={`${className} w-auto aspect-[5/1]`} role="img" aria-label={`${n} out of 5 stars`}>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <path key={i} d={STAR} transform={`translate(${i * 24} 0)`} strokeWidth="1.5" strokeLinejoin="round"
+          className={i < n ? 'fill-amber-400 stroke-amber-400' : 'fill-none stroke-line'} />
+      ))}
+    </svg>
   );
 }
 
@@ -50,7 +56,7 @@ export function Testimonials({ items, rating, reviews }: { items: any[]; rating:
         <div className="mx-auto mt-8 inline-flex items-center gap-4 rounded-2xl border border-line bg-cream-card px-6 py-4 shadow-card">
           <GoogleG />
           <div className="text-left">
-            <div className="flex items-center gap-2"><span className="text-3xl font-bold">{rating.toFixed(1)}</span><Stars className="h-5 w-5" /></div>
+            <div className="flex items-center gap-2"><span className="text-3xl font-bold">{rating.toFixed(1)}</span><Stars className="h-5" /></div>
             <p className="text-xs text-navy-soft">Google rating{reviews ? ` · ${reviews.toLocaleString('en-IN')} reviews` : ''}</p>
           </div>
         </div>

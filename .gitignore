@@ -47,3 +47,8 @@ next-env.d.ts
 .dev.pid
 /backups
 /.next-test/
+
+# playwright
+/test-results/
+/playwright-report/
+/.next-test/

@@ -10,7 +10,7 @@ import { BranchTabs } from '@/components/site/BranchTabs';
 import { PackageTicket, type BookPackage } from './PackageTicket';
 import { CakeWeight } from './CakeWeight';
 import { Counter, Summary, TheatrePreview } from './BookingParts';
-import { addDays, addonItem, priceTiers, isValidPhone, phoneDigits, cakeCharge, computeQuote, durationLabel, formatDate, inr, isSlotExpired, shortPackagePrice, slotLabel, todayIST } from '@/lib/booking-rules';
+import { addDays, addonForBranch, addonItem, priceTiers, isValidPhone, phoneDigits, cakeCharge, computeQuote, durationLabel, formatDate, inr, isSlotExpired, shortPackagePrice, shortSlotDiscount, slotLabel, todayIST } from '@/lib/booking-rules';
 
 const STEPS = ['Slot', 'Package', 'Cake & extras', 'Details'];
 
@@ -24,7 +24,7 @@ interface Props {
 
 export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial }: Props) {
   const router = useRouter();
-  const { branches, theatres, packages, customPackage, cakes, addons, occasions } = catalog;
+  const { branches, theatres, packages, customPackage, cakes, occasions } = catalog;
 
   const startTheatre = theatres.find((t) => t.id === initial.theatre);
   const startBranch = startTheatre?.branch_id ?? branches.find((b) => b.slug === initial.branch)?.id ?? branches[0]?.id;
@@ -73,11 +73,15 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
   // Warm the browser cache with cake & add-on photos once the guest reaches the package step.
   useEffect(() => {
     if (step < 1) return;
-    const t = setTimeout(() => { [...cakes, ...addons].forEach((x: any) => { if (x.image_url) { const img = new window.Image(); img.src = x.image_url; } }); }, 800);
+    const t = setTimeout(() => { [...cakes, ...catalog.addons].forEach((x: any) => { if (x.image_url) { const img = new window.Image(); img.src = x.image_url; } }); }, 800);
     return () => clearTimeout(t);
-  }, [cakes, addons, step >= 1]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cakes, catalog.addons, step >= 1]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const branchTheatres = theatres.filter((t) => t.branch_id === branchId);
+  // Add-ons at the chosen branch's own prices (Admin can set a different price per branch).
+  const addons = useMemo(() => catalog.addons.map((a) => addonForBranch(a, branchId)), [catalog.addons, branchId]);
+  // ₹ off packages in this slot (1 h / 1½ h short slots before 9 PM; 0 otherwise).
+  const slotDiscount = (t: any, s: any) => { const x = at(t.id, s); return shortSlotDiscount(t, x.start, x.end, !!x.short); };
   const theatre = theatres.find((t) => t.id === theatreId);
   const slot = theatre?.slots.find((s: any) => s.id === slotId);
   const pkg = packages.find((p) => p.id === packageId);
@@ -85,7 +89,8 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
   const roomPhotos: string[] = theatre ? Array.from(new Set([theatre.image_url, ...(theatre.images || [])].filter(Boolean))) : [];
   // Short slot (squeezed by an earlier booking's extra hours): packages cost the theatre's short-slot discount less.
   const short = theatre && slot ? !!at(theatre.id, slot).short : false;
-  const pkgPrice = pkg && theatre && theatre.prices[pkg.id] ? shortPackagePrice(theatre.prices[pkg.id].price, short, theatre.short_slot_discount) : undefined;
+  const discount = theatre && slot ? slotDiscount(theatre, slot) : 0;
+  const pkgPrice = pkg && theatre && theatre.prices[pkg.id] ? shortPackagePrice(theatre.prices[pkg.id].price, discount) : undefined;
   // Package cards always show the chosen theatre's own photos (each package starts on a different one).
   const rotate = (list: string[], k: number) => (list.length ? [...list.slice(k % list.length), ...list.slice(0, k % list.length)] : list);
   const cake = cakes.find((c) => c.id === cakeId);
@@ -288,9 +293,7 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
                                         'cursor-not-allowed border-transparent bg-cream-deep/70 text-navy-faint')}>
                                   {/* A slot pushed out by an earlier booking's extra hours shows its normal time (the reason is shown to staff only). */}
                                   {st === 'blocked' && at(t.id, s).shifted ? slotLabel(s.start_time, s.end_time) : slotLabel(at(t.id, s).start, at(t.id, s).end)}
-                                  {st === 'open' && at(t.id, s).short
-                                    ? <span className={cn('block text-[10px] font-semibold', active ? 'text-white' : 'text-amber-600')}>{durationLabel(at(t.id, s).start, at(t.id, s).end)} slot · packages {inr(t.short_slot_discount)} less</span>
-                                    : at(t.id, s).shifted && st === 'open' && <span className="block text-[10px] font-medium text-amber-600">new timing</span>}
+                                  {st === 'open' && slotDiscount(t, s) > 0 && <span className={cn('block text-[10px] font-semibold', active ? 'text-white' : 'text-amber-600')}>{inr(slotDiscount(t, s))} less</span>}
                                   <span className={cn('block text-[10px] font-medium', active ? 'text-white' : st === 'open' ? 'text-emerald-700' : 'text-navy-faint')}>
                                     {st === 'booked' ? 'Booked' : st === 'blocked' ? 'Unavailable' : st === 'closed' ? 'Expired' : st === 'loading' ? '…' : 'Available'}
                                   </span>
@@ -298,6 +301,12 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
                               );
                             })}
                           </div>
+                          {theatreId === t.id && slot && (
+                            <div className="hidden items-center justify-between gap-4 border-t border-line bg-brand-50/60 px-4 py-3 lg:flex">
+                              <p className="text-sm text-navy-soft"><span className="font-semibold text-navy">{formatDate(date, { weekday: 'short', day: 'numeric', month: 'short' })}</span> · {slotLabel(at(t.id, slot).start, at(t.id, slot).end)}</p>
+                              <Button onClick={() => go(1)}>Continue</Button>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -314,9 +323,9 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
                     onChange={setPackageId}
                     items={[
                       ...packages.filter((p) => theatre.prices[p.id]).map((p, k): BookPackage => ({
-                        id: p.id, name: p.name, tagline: p.tagline, includes: p.includes, price: shortPackagePrice(theatre.prices[p.id].price, short, theatre.short_slot_discount),
-                        original_price: short ? theatre.prices[p.id].price : theatre.prices[p.id].original_price, images: rotate(roomPhotos, k), highlight: p.highlight, includesCake: p.includes_cake,
-                        meta: `${slot ? durationLabel(at(theatre.id, slot).start, at(theatre.id, slot).end) : '2 hours'}${short ? ` short slot · ${inr(theatre.short_slot_discount)} less` : ''} · up to ${theatre.base_capacity} people · extra person ${inr(theatre.extra_person_price)}`,
+                        id: p.id, name: p.name, tagline: p.tagline, includes: p.includes, price: shortPackagePrice(theatre.prices[p.id].price, discount),
+                        original_price: discount > 0 ? theatre.prices[p.id].price : theatre.prices[p.id].original_price, images: rotate(roomPhotos, k), highlight: p.highlight, includesCake: p.includes_cake,
+                        meta: `${slot ? durationLabel(at(theatre.id, slot).start, at(theatre.id, slot).end) : '2 hours'}${discount > 0 ? ` · ${inr(discount)} less` : ''} · up to ${theatre.base_capacity} people · extra person ${inr(theatre.extra_person_price)}`,
                       })),
                       ...(customPackage.enabled ? [{ id: null, name: 'Custom', tagline: customPackage.tagline, price: theatre.base_price, original_price: null,
                         images: rotate(roomPhotos, packages.filter((p) => theatre.prices[p.id]).length), highlight: false, includesCake: false, meta: `Room only · up to ${theatre.base_capacity} people · extra person ${inr(theatre.extra_person_price)}`,
@@ -501,7 +510,7 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
 
         {/* Summary (desktop) */}
         <aside className="sticky top-24 hidden rounded-2xl glass-strong glass-glow-strong p-5 lg:block">
-          <Summary {...{ theatre, slot: slot && theatre ? { ...slot, start_time: at(theatre.id, slot).start, end_time: at(theatre.id, slot).end } : slot, date, pkg, cake, cakeKg, extraHours, items, quote: step >= 1 ? quote : null, coupon, advance, short, branch: branches.find((b) => b.id === branchId) }} />
+          <Summary {...{ theatre, slot: slot && theatre ? { ...slot, start_time: at(theatre.id, slot).start, end_time: at(theatre.id, slot).end } : slot, date, pkg, cake, cakeKg, extraHours, items, quote: step >= 1 ? quote : null, coupon, advance, discount, branch: branches.find((b) => b.id === branchId) }} />
         </aside>
       </div>
 

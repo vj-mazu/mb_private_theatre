@@ -5,7 +5,8 @@ import QRCode from 'qrcode';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Upload, MapPin, Phone, Printer, Share2, Clock, ShieldCheck, PartyPopper, Loader2 } from 'lucide-react';
-import { Button, cn, resizeImage } from '@/components/ui';
+import { Button, Modal, cn, resizeImage } from '@/components/ui';
+import { REFUND_POLICY, TERMS } from '@/lib/terms';
 import { Logo } from '@/components/site/Logo';
 import { formatDate, inr } from '@/lib/booking-rules';
 import type { Ticket } from '@/lib/server/ticket';
@@ -57,13 +58,16 @@ export function TicketView({ initial, payment, whatsapp, notes = [] }: { initial
 }
 
 function useCountdown(until: string | null) {
-  const [left, setLeft] = useState(() => (until ? Date.parse(until) - Date.now() : 0));
+  // Unknown (null) until the page is running in the browser: the server's clock would not match the guest's.
+  const [left, setLeft] = useState<number | null>(null);
   useEffect(() => {
     if (!until) return;
-    const id = setInterval(() => setLeft(Date.parse(until) - Date.now()), 1000);
+    const tick = () => setLeft(Math.max(0, Date.parse(until) - Date.now()));
+    tick();
+    const id = setInterval(tick, 1000);
     return () => clearInterval(id);
   }, [until]);
-  return Math.max(0, left);
+  return left;
 }
 
 function PaymentStep({ ticket: t, payment, onUploaded }: { ticket: Ticket; payment: { upi_id: string; payee_name: string; advance_amount: number }; onUploaded: () => void }) {
@@ -81,7 +85,7 @@ function PaymentStep({ ticket: t, payment, onUploaded }: { ticket: Ticket; payme
 
   useEffect(() => { QRCode.toDataURL(upi, { width: 520, margin: 1, color: { dark: '#0E2A47', light: '#FFFFFF' } }).then(setQr); }, [upi]);
   useEffect(() => {
-    if (!t.hold_expires_at || left > 0 || expiredOnce.current) return;
+    if (!t.hold_expires_at || left === null || left > 0 || expiredOnce.current) return;
     expiredOnce.current = true;
     onUploaded();
   }, [left, t.hold_expires_at, onUploaded]);
@@ -110,8 +114,8 @@ function PaymentStep({ ticket: t, payment, onUploaded }: { ticket: Ticket; payme
     }
   }
 
-  const mm = Math.floor(left / 60000);
-  const ss = Math.floor((left % 60000) / 1000);
+  const mm = Math.floor((left ?? 0) / 60000);
+  const ss = Math.floor(((left ?? 0) % 60000) / 1000);
 
   return (
     <div>
@@ -119,7 +123,7 @@ function PaymentStep({ ticket: t, payment, onUploaded }: { ticket: Ticket; payme
         <p className="eyebrow">Step 5 of 5 · Payment</p>
         <h1 className="mt-2 text-3xl sm:text-4xl">Pay {inr(amount)} advance to confirm</h1>
         <p className="mt-2 text-navy-soft">{t.theatre_name} · {formatDate(t.booking_date, { weekday: 'short', day: 'numeric', month: 'short' })} · {t.slot_label}</p>
-        {t.hold_expires_at && (
+        {t.hold_expires_at && left !== null && (
           <p className={cn('mx-auto mt-4 flex w-fit items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold', left < 180_000 ? 'bg-red-50 text-red-700' : 'bg-brand-50 text-brand-700')}>
             <Clock className="h-4 w-4" />Slot held for {mm}:{String(ss).padStart(2, '0')}
           </p>
@@ -166,13 +170,30 @@ function PaymentTerms({ advance }: { advance: number }) {
     'Please arrive on time — the slot ends at the booked time. Extra time is charged.',
     'No alcohol or smoking. Any damage to the theatre is charged.',
   ];
+  const [open, setOpen] = useState<'terms' | 'refund' | null>(null);
+  const close = useCallback(() => setOpen(null), []);
+  const link = 'font-semibold text-brand-700 underline underline-offset-2';
   return (
     <section className="mx-auto mt-6 max-w-xl rounded-2xl border border-line bg-cream-card p-4 text-sm">
       <p className="font-semibold">Booking terms</p>
       <ul className="mt-2 space-y-1 text-navy-soft">
         {terms.map((x) => <li key={x} className="flex gap-2"><span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />{x}</li>)}
       </ul>
-      <p className="mt-2 text-xs text-navy-faint">By paying you agree to these and our <Link href="/terms-and-conditions" className="underline hover:text-navy">full terms</Link>.</p>
+      <p className="mt-2 text-xs text-navy-faint">
+        By paying you agree to these, our{' '}
+        <button type="button" onClick={() => setOpen('terms')} className={link}>terms &amp; conditions</button>
+        {' '}and our{' '}
+        <button type="button" onClick={() => setOpen('refund')} className={link}>refund policy</button>.
+      </p>
+      {/* Pop-ups, so the guest never leaves the payment page while the slot is held. */}
+      <Modal open={open !== null} onClose={close} title={open === 'refund' ? 'Cancellation, Refund & Rescheduling Policy' : 'Terms & conditions'} footer={<Button onClick={close}>Close</Button>}>
+        <ol className="space-y-3 text-sm leading-relaxed text-navy-soft">
+          {(open === 'refund' ? REFUND_POLICY : TERMS).map(([title, text], i) => (
+            <li key={title}><p className="font-bold text-navy">{i + 1}. {title}</p><p>{text}</p></li>
+          ))}
+        </ol>
+        {open === 'refund' && <p className="mt-4 text-sm font-medium text-navy">Thank you for your understanding and cooperation!</p>}
+      </Modal>
     </section>
   );
 }

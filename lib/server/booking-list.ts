@@ -2,7 +2,7 @@ import 'server-only';
 import { q } from './db';
 import type { Session } from './auth';
 
-export interface ListFilters {
+interface ListFilters {
   q?: string; status?: string; branch?: string; source?: string; from?: string; to?: string;
   page?: number; per?: number; deleted?: boolean;
 }

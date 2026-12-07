@@ -1,5 +1,5 @@
 import { q } from '@/lib/server/db';
-import { releaseExpiredHolds } from '@/lib/server/bookings';
+import { releaseExpiredHoldsSoon } from '@/lib/server/bookings';
 import { ok, route, requireStaff } from '@/lib/server/api';
 import { addDays, todayIST } from '@/lib/booking-rules';
 
@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export const GET = route(async () => {
   const s = await requireStaff();
-  await releaseExpiredHolds();
+  const cleanup = releaseExpiredHoldsSoon(); // runs alongside the reads below
   const today = todayIST();
   const monthStart = `${today.slice(0, 7)}-01`;
   const scope = s.role === 'staff' && s.branch_id ? `AND bk.branch_id=${Number(s.branch_id)}` : '';
@@ -45,5 +45,6 @@ export const GET = route(async () => {
     for (const k of ['month_revenue', 'month_collected', 'pending_balance']) delete counts[k];
     return ok({ role: s.role, counts, today: todayList, daily: [], verify, upcoming, enquiries, date: today });
   }
+  await cleanup;
   return ok({ role: s.role, counts, today: todayList, daily, verify, upcoming, enquiries, date: today });
 });

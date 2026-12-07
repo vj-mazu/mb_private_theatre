@@ -17,12 +17,12 @@ export interface Settings {
   custom_package: CustomPackage;
 }
 
-export interface CustomPackage { enabled: boolean; tagline: string; includes: string[]; image_url: string }
+interface CustomPackage { enabled: boolean; tagline: string; includes: string[]; image_url: string }
 
 export const DEFAULT_SETTINGS: Settings = {
   business: { name: 'Movie Bash', phone: '', whatsapp: '', email: '', instagram: '', facebook: '', youtube: '' },
   payment: { upi_id: '', payee_name: 'Movie Bash', advance_amount: 500 },
-  booking: { slot_cutoff_minutes: 30, hold_minutes: 20 },
+  booking: { slot_cutoff_minutes: 0, hold_minutes: 20 },
   hero: { title: 'Your private theatre for every celebration', subtitle: '', images: [] },
   announcement: { enabled: false, text: '' },
   stats: { rating: 5, reviews: 0, celebrations: 0 },
@@ -31,7 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
   custom_package: {
     enabled: true,
     tagline: 'Just the room — add only what you want',
-    includes: ['Private theatre for your full slot', '4K projector & Dolby sound', 'Choose your own guest count, cake, decor & add-ons'],
+    includes: ['Private theatre for your full slot', 'Big screen with projector & quality sound system', 'Choose your own guest count, cake, decor & add-ons'],
     image_url: '',
   },
   visit: {
@@ -56,7 +56,7 @@ export async function loadSettings(): Promise<Settings> {
 
 export interface Theatre {
   id: number; branch_id: number; name: string; description: string; base_capacity: number; max_capacity: number;
-  base_price: number; extra_person_price: number; extra_hour_price: number; short_slot_discount: number; image_url: string; images: string[]; video_url: string;
+  base_price: number; extra_person_price: number; extra_hour_price: number; short_slot_discount: number; short_slot_discount_90: number; image_url: string; images: string[]; video_url: string;
   slots: { id: number; start_time: string; end_time: string }[];
   prices: Record<number, { price: number; original_price: number | null }>; // packageId -> price
 }
@@ -66,12 +66,12 @@ export const getCatalog = cached(loadCatalog, 'catalog');
 async function loadCatalog() {
   const [branches, theatres, slots, packages, prices, cakes, addons, occasions, coupons, settings, testimonials, faqs] = await Promise.all([
     q('SELECT id, name, slug, address, phone, map_url, image_url, story_text, story_image FROM branches WHERE is_active ORDER BY sort_order, id'),
-    q('SELECT id, branch_id, name, description, base_capacity, max_capacity, base_price, extra_person_price, extra_hour_price, short_slot_discount, image_url, images, video_url FROM theatres WHERE is_active ORDER BY sort_order, id'),
+    q('SELECT id, branch_id, name, description, base_capacity, max_capacity, base_price, extra_person_price, extra_hour_price, short_slot_discount, short_slot_discount_90, image_url, images, video_url FROM theatres WHERE is_active ORDER BY sort_order, id'),
     q('SELECT id, theatre_id, start_time, end_time FROM slots WHERE is_active ORDER BY sort_order, start_time'),
     q('SELECT id, name, tagline, includes, includes_cake, included_addons, image_url, highlight FROM packages WHERE is_active ORDER BY sort_order, id'),
     q('SELECT package_id, theatre_id, price, original_price FROM package_prices'),
     q('SELECT id, name, image_url, price FROM cakes WHERE is_active ORDER BY sort_order, id'),
-    q('SELECT id, category, name, description, price, price_tiers, image_url FROM addons WHERE is_active ORDER BY sort_order, id'),
+    q('SELECT id, category, name, description, price, price_tiers, branch_prices, image_url FROM addons WHERE is_active ORDER BY sort_order, id'),
     q('SELECT id, name, image_url FROM occasions WHERE is_active ORDER BY sort_order, id'),
     q(`SELECT code, discount_type, value, min_amount FROM coupons
        WHERE is_active AND show_on_site AND (expires_on IS NULL OR expires_on >= CURRENT_DATE)

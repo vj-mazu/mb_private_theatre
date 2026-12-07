@@ -7,6 +7,10 @@ import { buildDay, minToTime, type DaySlot, type Occ } from '../day-schedule';
 export { GAP_MIN, minToTime } from '../day-schedule';
 export type { DaySlot } from '../day-schedule';
 
+// A website hold whose payment time has passed no longer takes its slot, even before the cleanup has cancelled it.
+const HOLDS_SLOT = `bk.status <> 'cancelled' AND NOT bk.is_deleted
+  AND NOT (bk.status = 'awaiting_payment' AND bk.hold_expires_at IS NOT NULL AND bk.hold_expires_at < now())`;
+
 /** Schedules for these theatres on a date (optionally ignoring one booking, e.g. while rescheduling it). */
 export async function daySchedule(theatreIds: number[], date: string, excludeBookingId = 0, ex?: PoolClient): Promise<DaySlot[]> {
   if (!theatreIds.length) return [];
@@ -14,10 +18,28 @@ export async function daySchedule(theatreIds: number[], date: string, excludeBoo
     q<any>('SELECT id, theatre_id, start_time, end_time FROM slots WHERE theatre_id = ANY($1::int[]) AND is_active', [theatreIds], ex),
     q<any>(`SELECT bk.id, bk.theatre_id, bk.slot_id, bk.extra_hours, bk.slot_start, bk.slot_end, s.start_time, s.end_time
             FROM bookings bk JOIN slots s ON s.id = bk.slot_id
-            WHERE bk.booking_date=$1 AND bk.theatre_id = ANY($2::int[]) AND bk.status <> 'cancelled' AND NOT bk.is_deleted AND bk.id <> $3`,
+            WHERE bk.booking_date=$1 AND bk.theatre_id = ANY($2::int[]) AND ${HOLDS_SLOT} AND bk.id <> $3`,
       [date, theatreIds, excludeBookingId], ex),
     q<any>('SELECT theatre_id, slot_id FROM slot_blocks WHERE block_date=$1 AND theatre_id = ANY($2::int[])', [date, theatreIds], ex),
   ]);
+  return assemble(theatreIds, slots, bookings, blocks);
+}
+
+/** Every theatre of a branch on a date, in one database round trip (the booking page's availability). */
+export async function branchDaySchedule(branchId: number, date: string, excludeBookingId = 0): Promise<DaySlot[]> {
+  const [slots, bookings, blocks] = await Promise.all([
+    q<any>(`SELECT s.id, s.theatre_id, s.start_time, s.end_time FROM slots s JOIN theatres t ON t.id = s.theatre_id
+            WHERE t.branch_id=$1 AND s.is_active ORDER BY s.theatre_id, s.id`, [branchId]),
+    q<any>(`SELECT bk.id, bk.theatre_id, bk.slot_id, bk.extra_hours, bk.slot_start, bk.slot_end, s.start_time, s.end_time
+            FROM bookings bk JOIN slots s ON s.id = bk.slot_id
+            WHERE bk.booking_date=$1 AND bk.theatre_id IN (SELECT id FROM theatres WHERE branch_id=$2) AND ${HOLDS_SLOT} AND bk.id <> $3`, [date, branchId, excludeBookingId]),
+    q<any>('SELECT sb.theatre_id, sb.slot_id FROM slot_blocks sb JOIN theatres t ON t.id = sb.theatre_id WHERE sb.block_date=$1 AND t.branch_id=$2', [date, branchId]),
+  ]);
+  const theatreIds = Array.from(new Set<number>(slots.map((s: any) => s.theatre_id)));
+  return assemble(theatreIds, slots, bookings, blocks);
+}
+
+function assemble(theatreIds: number[], slots: any[], bookings: any[], blocks: any[]): DaySlot[] {
   return theatreIds.flatMap((tid) => {
     const occ = new Map<number, Occ>();
     for (const b of bookings.filter((x) => x.theatre_id === tid)) {

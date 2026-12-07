@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { q, one, audit } from '@/lib/server/db';
-import { hashPassword } from '@/lib/server/auth';
+import { forgetSession, hashPassword } from '@/lib/server/auth';
 import { ok, route, requireStaff, HttpError } from '@/lib/server/api';
 
 export const dynamic = 'force-dynamic';
@@ -32,6 +32,7 @@ export const POST = route(async (req: Request) => {
       [d.id, d.name, d.username, d.phone, d.role, d.branch_id, d.is_active]);
     // A new password signs this account out on every device (deactivation and role changes apply at once anyway).
     if (d.password) await q('UPDATE users SET password_hash=$2, sessions_valid_after=now() WHERE id=$1', [d.id, await hashPassword(d.password)]);
+    forgetSession(d.id);
     await audit(s.name, 'update', 'user', d.id, { username: d.username, role: d.role, password_changed: !!d.password });
     return ok();
   }
@@ -48,6 +49,7 @@ export const DELETE = route(async (req: Request) => {
   if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Invalid user id');
   if (id === s.id) throw new HttpError(400, 'You cannot delete your own account');
   await q('DELETE FROM users WHERE id=$1', [id]);
+  forgetSession(id);
   await audit(s.name, 'delete', 'user', id);
   return ok();
 });

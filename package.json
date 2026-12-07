@@ -11,7 +11,8 @@
     "test": "node --conditions=react-server --experimental-transform-types --no-warnings --import ./tests/loader.mjs --test tests/*.test.ts",
     "db:setup": "node scripts/db-setup.js",
     "db:backup": "node scripts/db-backup.js",
-    "db:restore": "node scripts/db-restore.js"
+    "db:restore": "node scripts/db-restore.js",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -31,6 +32,7 @@
   },
   "devDependencies": {
     "@next/eslint-plugin-next": "^14.2.35",
+    "@playwright/test": "^1.65.2",
     "@types/bcryptjs": "^2.4.6",
     "@types/jsonwebtoken": "^9.0.7",
     "@types/node": "^20.17.0",

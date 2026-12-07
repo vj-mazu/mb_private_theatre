@@ -28,14 +28,14 @@ export function whatsappConfigured() {
   return Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
 }
 
-export function normalizePhone(phone: string): string {
+function normalizePhone(phone: string): string {
   const digits = String(phone || '').replace(/\D/g, '');
   if (digits.length === 11 && digits.startsWith('0')) return `91${digits.slice(1)}`;
   if (digits.length === 10) return `91${digits}`;
   return digits;
 }
 
-export interface BookingForMessage {
+interface BookingForMessage {
   id: number; ref: string; customer_name: string; phone: string; whatsapp: string; booking_date: string; slot_label: string;
   theatre_name: string; branch_name: string; branch_address?: string; map_url?: string; branch_phone?: string;
   total: number; amount_paid: number; discount?: number; special_person_name?: string; occasion?: string; package_name?: string;
@@ -47,7 +47,7 @@ const SOURCE_LABEL: Record<string, string> = { website: 'Website', whatsapp: 'Wh
 const METHOD_LABEL: Record<string, string> = { upi: 'UPI', cash: 'Cash', card: 'Card', bank: 'Bank transfer' };
 
 /** The booking sheet in the business's standard order (used for confirmation / reschedule / ticket). */
-export function bookingSheet(b: BookingForMessage): string {
+function bookingSheet(b: BookingForMessage): string {
   const items = b.items || [];
   const addons = items.filter((i) => i.kind === 'addon').map((i) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''}${i.included ? ' (incl.)' : ''}`).join(', ');
   const custom = items.filter((i) => i.kind === 'custom').map((i) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''} – ${inr(i.price * i.qty)}`).join(', ');
@@ -79,12 +79,12 @@ export function bookingSheet(b: BookingForMessage): string {
   return lines.join('\n');
 }
 
-export function ticketUrl(ref: string) {
+function ticketUrl(ref: string) {
   const base = (process.env.NEXT_PUBLIC_APP_URL || 'https://moviebash.in').replace(/\/$/, '');
   return `${base}/ticket/${ref}`;
 }
 
-export function adminBookingUrl(id: number) {
+function adminBookingUrl(id: number) {
   const base = (process.env.NEXT_PUBLIC_APP_URL || 'https://moviebash.in').replace(/\/$/, '');
   return `${base}/admin/bookings/${id}`;
 }
@@ -111,7 +111,7 @@ export function composeText(kind: MessageKind, b: BookingForMessage): string {
   const notes = b.visit_notes?.length ? `\n\n*Good to know*\n${b.visit_notes.map((n) => `• ${n}`).join('\n')}` : '';
   switch (kind) {
     case 'received':
-      return `Hi ${name}, we received your booking request and payment screenshot. We'll confirm shortly.\n\n${details}${location}\n\nTicket: ${link}`;
+      return `Hi ${name}, we received your payment screenshot.\n\n⏳ *Status: Pending*\nOur team is checking your payment. You will get another message once your booking is confirmed.\n\n${details}${location}\n\nCheck status: ${link}`;
     case 'confirmation':
       return `Hi ${name}, your Movie Bash booking is confirmed 🎉\n\n${bookingSheet(b)}${location}${notes}\n\nView / download ticket: ${link}`;
     case 'reschedule':

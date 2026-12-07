@@ -12,7 +12,7 @@ export const GET = route(async (req: Request) => {
     await requireStaff();
     const [oldCakes, oldAddons] = await Promise.all([
       q('SELECT id, name, image_url, price FROM cakes WHERE NOT is_active ORDER BY sort_order, id'),
-      q('SELECT id, category, name, description, price, price_tiers, image_url FROM addons WHERE NOT is_active ORDER BY sort_order, id'),
+      q('SELECT id, category, name, description, price, price_tiers, branch_prices, image_url FROM addons WHERE NOT is_active ORDER BY sort_order, id'),
     ]);
     cakes = [...cakes, ...oldCakes.map((c: any) => ({ ...c, name: `${c.name} (hidden)` }))];
     addons = [...addons, ...oldAddons.map((a: any) => ({ ...a, name: `${a.name} (hidden)` }))];

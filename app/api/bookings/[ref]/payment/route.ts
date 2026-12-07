@@ -15,17 +15,22 @@ export const POST = route(async (req: Request, { params }: { params: { ref: stri
   if (!['awaiting_payment', 'payment_review'].includes(booking.status)) throw new HttpError(409, 'Payment is already verified for this booking');
 
   const url = await saveUpload(await req.formData(), 'screenshot', { maxSide: 1600, quality: 85 });
-  const updated = await one(
-    `UPDATE bookings SET payment_screenshot=$2, status='payment_review', hold_expires_at=NULL, updated_at=now()
-     WHERE id=$1 AND status IN ('awaiting_payment','payment_review') RETURNING id`, [booking.id, url]);
+  // The old status is read under a row lock, so two quick uploads can't both count as the first one.
+  const updated = await one<{ was: string }>(
+    `UPDATE bookings b SET payment_screenshot=$2, status='payment_review', hold_expires_at=NULL, updated_at=now()
+     FROM (SELECT id, status FROM bookings WHERE id=$1 FOR UPDATE) old
+     WHERE b.id=old.id AND old.status IN ('awaiting_payment','payment_review') RETURNING old.status AS was`, [booking.id, url]);
   if (!updated) throw new HttpError(409, 'This booking can no longer accept a payment screenshot');
   await recordEvent(booking.id, 'customer', 'payment_uploaded', { screenshot: url });
 
-  // No message to the guest yet: they only get WhatsApp once staff verify the payment and confirm.
-  // Only the venue is alerted so someone can verify it.
-  if (process.env.WHATSAPP_ADMIN_NUMBER) {
-    const fresh = await getBooking({ id: booking.id });
-    if (fresh) await sendWhatsApp({ to: process.env.WHATSAPP_ADMIN_NUMBER, kind: 'admin_alert', booking: fresh });
+  // The guest is told once that the booking is pending (the confirmation follows when staff approve it),
+  // and the venue is alerted to verify. A replaced screenshot only alerts the venue.
+  const fresh = await getBooking({ id: booking.id });
+  if (fresh) {
+    await Promise.all([
+      updated.was === 'awaiting_payment' ? sendWhatsApp({ to: fresh.whatsapp || fresh.phone, kind: 'received', booking: fresh }) : null,
+      process.env.WHATSAPP_ADMIN_NUMBER ? sendWhatsApp({ to: process.env.WHATSAPP_ADMIN_NUMBER, kind: 'admin_alert', booking: fresh }) : null,
+    ]);
   }
   return ok({ status: 'payment_review' });
 });

@@ -1,7 +1,6 @@
 import { z } from 'zod';
-import { q } from '@/lib/server/db';
-import { releaseExpiredHolds } from '@/lib/server/bookings';
-import { daySchedule, minToTime } from '@/lib/server/occupancy';
+import { releaseExpiredHoldsSoon } from '@/lib/server/bookings';
+import { branchDaySchedule, minToTime } from '@/lib/server/occupancy';
 import { ok, route } from '@/lib/server/api';
 
 export const dynamic = 'force-dynamic';
@@ -18,9 +17,7 @@ const schema = z.object({
  */
 export const GET = route(async (req: Request) => {
   const p = schema.parse(Object.fromEntries(new URL(req.url).searchParams));
-  await releaseExpiredHolds();
-  const theatres = await q<{ id: number }>('SELECT id FROM theatres WHERE branch_id=$1', [p.branch]);
-  const day = await daySchedule(theatres.map((t) => t.id), p.date, p.exclude ?? 0);
+  const [, day] = await Promise.all([releaseExpiredHoldsSoon(), branchDaySchedule(p.branch, p.date, p.exclude ?? 0)]);
   const key = (d: { theatreId: number; id: number }) => `${d.theatreId}:${d.id}`;
   return ok({
     booked: day.filter((d) => d.status === 'booked').map(key),

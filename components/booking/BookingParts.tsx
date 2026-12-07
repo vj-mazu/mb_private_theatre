@@ -3,7 +3,7 @@ import { Users, Minus, Plus } from 'lucide-react';
 import { chargedQty, formatDate, inr, kgLabel, slotLabel } from '@/lib/booking-rules';
 
 // Pieces of the customer booking flow: price summary, + / − counter and the chosen room's preview.
-export function Summary({ theatre, slot, date, pkg, cake, cakeKg, extraHours, items, quote, coupon, advance, short, branch }: any) {
+export function Summary({ theatre, slot, date, pkg, cake, cakeKg, extraHours, items, quote, coupon, advance, discount, branch }: any) {
   if (!theatre || !slot) return <p className="text-sm text-navy-soft">Pick a theatre and time slot to see your booking summary.</p>;
   return (
     <div>
@@ -13,7 +13,7 @@ export function Summary({ theatre, slot, date, pkg, cake, cakeKg, extraHours, it
       <p className="mt-2 text-sm font-medium">{formatDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}<br />{slotLabel(slot.start_time, slot.end_time, extraHours)}</p>
       {quote && (
         <dl className="mt-5 space-y-2 border-t border-line pt-4 text-sm">
-          <Line label={pkg ? `${pkg.name} package${short ? ' · short slot' : ''}` : 'Custom (room only)'} value={inr(quote.base)} />
+          <Line label={pkg ? `${pkg.name} package${discount > 0 ? ` · ${inr(discount)} less` : ''}` : 'Custom (room only)'} value={inr(quote.base)} />
           {quote.extraPersons > 0 && <Line label={`Extra guests × ${quote.extraPersons}`} value={inr(quote.extraPersonAmount)} />}
           {quote.extraHours > 0 && <Line label={`Extra hours × ${quote.extraHours}`} value={inr(quote.extraHourAmount)} />}
           {cake && <Line label={`${cake.name} cake · ${kgLabel(cakeKg)}`} value={quote.cakeAmount ? inr(quote.cakeAmount) : 'Included'} />}

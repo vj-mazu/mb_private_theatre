@@ -9,19 +9,19 @@ interface Entity { table: string; cols: Record<string, ColType>; order: string; 
 
 const common = { sort_order: 'int', is_active: 'bool' } as const;
 
-export const ENTITIES: Record<string, Entity> = {
+const ENTITIES: Record<string, Entity> = {
   branches: { table: 'branches', order: 'sort_order, id', required: ['name', 'slug'],
     cols: { name: 'text', slug: 'text', address: 'text', phone: 'text', map_url: 'url', image_url: 'url', story_text: 'text', story_image: 'url', ...common } },
   theatres: { table: 'theatres', order: 'branch_id, sort_order, id', required: ['name', 'branch_id'],
     cols: { branch_id: 'int', name: 'text', description: 'text', base_capacity: 'int', max_capacity: 'int', base_price: 'int',
-      extra_person_price: 'int', extra_hour_price: 'int', short_slot_discount: 'int', image_url: 'url', images: 'json', video_url: 'url', ...common } },
+      extra_person_price: 'int', extra_hour_price: 'int', short_slot_discount: 'int', short_slot_discount_90: 'int', image_url: 'url', images: 'json', video_url: 'url', ...common } },
   slots: { table: 'slots', order: 'theatre_id, start_time', required: ['theatre_id', 'start_time', 'end_time'],
     cols: { theatre_id: 'int', start_time: 'time', end_time: 'time', ...common } },
   packages: { table: 'packages', order: 'sort_order, id', required: ['name'],
     cols: { name: 'text', tagline: 'text', includes: 'json', includes_cake: 'bool', included_addons: 'json', image_url: 'url', highlight: 'bool', ...common } },
   cakes: { table: 'cakes', order: 'sort_order, id', required: ['name'], cols: { name: 'text', image_url: 'url', price: 'int', ...common } },
   addons: { table: 'addons', order: 'category, sort_order, id', required: ['name'],
-    cols: { category: 'text', name: 'text', description: 'text', price: 'int', price_tiers: 'json', image_url: 'url', ...common } },
+    cols: { category: 'text', name: 'text', description: 'text', price: 'int', price_tiers: 'json', branch_prices: 'json', image_url: 'url', ...common } },
   occasions: { table: 'occasions', order: 'sort_order, id', required: ['name'], cols: { name: 'text', image_url: 'url', ...common } },
   gallery: { table: 'gallery', order: 'sort_order, id DESC', required: ['image_url'],
     cols: { image_url: 'url', caption: 'text', category: 'text', featured: 'bool', ...common } },
@@ -49,7 +49,7 @@ export function entity(name: string): Entity {
   return e;
 }
 
-const NON_NEGATIVE_COLS = new Set(['price', 'base_price', 'extra_person_price', 'extra_hour_price', 'short_slot_discount', 'value', 'min_amount', 'max_discount', 'base_capacity', 'max_capacity', 'usage_limit', 'sort_order']);
+const NON_NEGATIVE_COLS = new Set(['price', 'base_price', 'extra_person_price', 'extra_hour_price', 'short_slot_discount', 'short_slot_discount_90', 'value', 'min_amount', 'max_discount', 'base_capacity', 'max_capacity', 'usage_limit', 'sort_order']);
 
 function coerce(type: ColType, v: unknown, col: string) {
   switch (type) {
@@ -81,6 +81,35 @@ function coerce(type: ColType, v: unknown, col: string) {
   }
 }
 
+/** Add-on prices per branch: { "<branch id>": { price?: n, tiers?: { "<qty>": n } } }. Blank or invalid amounts are dropped (= normal price). */
+function cleanBranchPrices(v: unknown): Record<string, { price?: number; tiers?: Record<string, number> }> {
+  const out: Record<string, { price?: number; tiers?: Record<string, number> }> = {};
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  const amount = (x: unknown) => {
+    if (x === '' || x === null || x === undefined) return null;
+    const n = Math.round(Number(x));
+    if (!Number.isFinite(n)) return null;
+    if (n < 0) throw new HttpError(400, 'Branch prices cannot be negative');
+    return n;
+  };
+  for (const [branch, raw] of Object.entries(v as Record<string, any>)) {
+    if (!/^\d+$/.test(branch) || !raw || typeof raw !== 'object') continue;
+    const entry: { price?: number; tiers?: Record<string, number> } = {};
+    const price = amount(raw.price);
+    if (price !== null) entry.price = price;
+    if (raw.tiers && typeof raw.tiers === 'object') {
+      const tiers: Record<string, number> = {};
+      for (const [qty, p] of Object.entries(raw.tiers as Record<string, unknown>)) {
+        const n = amount(p);
+        if (/^\d+$/.test(qty) && n !== null) tiers[qty] = n;
+      }
+      if (Object.keys(tiers).length) entry.tiers = tiers;
+    }
+    if (Object.keys(entry).length) out[branch] = entry;
+  }
+  return out;
+}
+
 function pick(e: Entity, body: Record<string, unknown>, partial: boolean) {
   const out: Record<string, unknown> = {};
   for (const [col, type] of Object.entries(e.cols)) {
@@ -91,6 +120,7 @@ function pick(e: Entity, body: Record<string, unknown>, partial: boolean) {
       out[col] = JSON.stringify(list);
       continue;
     }
+    if (col === 'branch_prices') { out[col] = JSON.stringify(cleanBranchPrices(body[col])); continue; }
     // Price options: keep only complete rows (label, qty, price), one per qty.
     out[col] = coerce(type, col === 'price_tiers' ? priceTiers({ price_tiers: body[col] }) : body[col], col);
   }

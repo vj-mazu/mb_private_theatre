@@ -1,3 +1,4 @@
+import { branchCalls } from '@/lib/contacts';
 import { getSettings } from '@/lib/server/catalog';
 import { getBranches } from '@/lib/server/content';
 import { SiteHeader } from '@/components/site/SiteHeader';
@@ -21,7 +22,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       <SiteHeader business={settings.business} branches={branches} bar={bar} />
       <main className="overflow-x-clip">{children}</main>
       <SiteFooter settings={settings} branches={branches} />
-      {(settings.business.whatsapp || settings.business.phone) && <WhatsAppButton number={settings.business.whatsapp} phone={settings.business.phone} />}
+      <WhatsAppButton number={settings.business.whatsapp} calls={branchCalls(branches, settings.business.phone)} />
       <PromoPopup promos={promos.filter((p) => p.placement === 'popup')} />
     </>
   );

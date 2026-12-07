@@ -19,7 +19,7 @@ import { inr, priceTiers } from '@/lib/booking-rules';
 export const dynamic = 'force-dynamic';
 export const metadata = {
   title: 'Private Theatre for Birthdays & Anniversaries in Bengaluru',
-  description: 'Celebrate in your own private theatre at Movie Bash, Electronic City & BTM 1st Stage. Decor, cake, fog entry and a 4K screen — book online in two minutes.',
+  description: 'Celebrate in your own private theatre at Movie Bash, Electronic City & BTM 1st Stage. Decor, cake, fog entry and a big screen with a projector — book online in two minutes.',
   alternates: { canonical: '/' },
 };
 
@@ -134,7 +134,7 @@ ${count} private ${count === 1 ? 'theatre' : 'theatres'} · pick a slot online i
       {/* ---------- Venues ---------- */}
       <section id="theatres" className="scroll-mt-20 bg-cream-deep/50 py-24">
         <div className="container-page text-center">
-          <Heading eyebrow="Our venues" title="Pick the room for" accent="your moment" text="Every theatre has a big screen, Dolby sound, comfortable recliners and a decorated celebration corner." />
+          <Heading eyebrow="Our venues" title="Pick the room for" accent="your moment" text="Every room features a big screen with a projector, a quality sound system, comfortable sofas, and a beautifully decorated celebration corner." />
           <TheatresSection branches={branches} theatres={theatres} />
         </div>
       </section>
@@ -280,7 +280,7 @@ ${count} private ${count === 1 ? 'theatre' : 'theatres'} · pick a slot online i
                     <p className="mt-2 flex gap-2 text-sm leading-relaxed text-navy-soft"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" />{b.address}</p>
                     <div className="mt-4 flex flex-wrap gap-2">
                       {b.map_url && <a href={b.map_url} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-xs font-semibold text-white transition hover:bg-brand-700"><MapPin className="h-3.5 w-3.5" />Directions</a>}
-                      {b.phone && <a href={`tel:${b.phone.replace(/\s/g, '')}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold transition hover:bg-cream-deep"><Phone className="h-3.5 w-3.5" />Call</a>}
+                      {b.phone && <a href={`tel:${b.phone.replace(/\s/g, '')}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold transition hover:bg-cream-deep"><Phone className="h-3.5 w-3.5" />Call {b.phone}</a>}
                       {settings.business.whatsapp && <a href={`https://wa.me/${settings.business.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold transition hover:bg-cream-deep"><MessageCircle className="h-3.5 w-3.5" />WhatsApp</a>}
                     </div>
                   </div>

@@ -6,7 +6,7 @@ import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/components/ui';
-import { inr } from '@/lib/booking-rules';
+import { groupKidsVariants, inr } from '@/lib/booking-rules';
 
 // One colour per package: panel, soft circle, accent text.
 const THEMES = [
@@ -23,21 +23,27 @@ interface Item { key: string; name: string; tagline: string; includes: string[];
 export function PackageSpotlight({ branches, theatres, packages, customPackage }: { branches: any[]; theatres: any[]; packages: any[]; customPackage: { enabled: boolean; tagline: string; includes: string[]; image_url: string } }) {
   const [branch, setBranch] = useState(branches[0]?.id);
   const [index, setIndex] = useState(0);
+  const [kids, setKids] = useState(false); // Adult is the default; Kids is the next option
   const [dir, setDir] = useState(1); // 1 = next (photo enters from the right), -1 = previous
   const down = useRef<{ x: number; y: number } | null>(null);
   const list = theatres.filter((t) => t.branch_id === branch);
   const slug = branches.find((b) => b.id === branch)?.slug;
 
-  const items: Item[] = [
-    ...packages.map((p) => ({ key: `p${p.id}`, name: p.name, tagline: p.tagline, includes: p.includes, image: p.image_url || list[0]?.image_url, highlight: p.highlight, price: (t: any) => t.prices[p.id] })),
+  const asItem = (p: any): Item => ({ key: `p${p.id}`, name: p.name, tagline: p.tagline, includes: p.includes, image: p.image_url || list[0]?.image_url, highlight: p.highlight, price: (t: any) => t.prices[p.id] });
+  // "Kids Premium" sits under "Premium" as an Adult / Kids switch, not as its own tab.
+  const groups = groupKidsVariants(packages).map(({ main, kids }) => ({ ...asItem(main), kids: kids && asItem(kids) }));
+  const items: (Item & { kids?: Item })[] = [
+    ...groups,
     ...(customPackage.enabled ? [{ key: 'custom', name: 'Custom', tagline: customPackage.tagline, highlight: false,
       image: customPackage.image_url || list[list.length - 1]?.image_url || list[0]?.image_url, includes: customPackage.includes,
       price: (t: any) => ({ price: t.base_price }) }] : []),
   ];
   const n = items.length;
   if (!n) return null;
-  const item = items[index] ?? items[0];
-  const goTo = (i: number, d?: number) => { setDir(d ?? (i >= index ? 1 : -1)); setIndex(((i % n) + n) % n); };
+  const base = items[index] ?? items[0];
+  const kidsAvailable = !!base.kids && list.some((t) => base.kids!.price(t));
+  const item = kids && kidsAvailable ? base.kids! : base;
+  const goTo = (i: number, d?: number) => { setDir(d ?? (i >= index ? 1 : -1)); setIndex(((i % n) + n) % n); setKids(false); };
   // Swipe left / right anywhere on the package area (phones and tablets); vertical scrolling still works.
   const swipe = {
     onPointerDown: (e: React.PointerEvent) => { if (!(e.target as HTMLElement).closest('a,button')) down.current = { x: e.clientX, y: e.clientY }; },
@@ -96,7 +102,15 @@ export function PackageSpotlight({ branches, theatres, packages, customPackage }
           <AnimatePresence mode="wait">
             <motion.div key={item.key + branch} initial={{ opacity: 0, y: 16, filter: 'blur(6px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} exit={{ opacity: 0, y: -10, filter: 'blur(6px)' }}
               transition={{ duration: 0.5, ease }}>
-              <p className="text-sm font-semibold md:mt-6 lg:mt-8" style={{ color: theme.accent }}>from {Number.isFinite(from) ? inr(from) : '—'}</p>
+              {kidsAvailable && (
+                <div role="radiogroup" aria-label={`${base.name} for`} className="mb-4 inline-flex rounded-full border border-line bg-white p-1 md:mt-6 lg:mt-8">
+                  {[{ label: 'Adult', on: !kids }, { label: 'Kids', on: kids }].map(({ label, on }) => (
+                    <button key={label} type="button" role="radio" aria-checked={on} onClick={() => setKids(label === 'Kids')}
+                      className={cn('rounded-full px-5 py-2 text-sm font-semibold transition-colors', on ? 'text-white' : 'text-navy-soft hover:text-navy')} style={on ? { background: theme.accent } : undefined}>{label}</button>
+                  ))}
+                </div>
+              )}
+              <p className="text-sm font-semibold" style={{ color: theme.accent }}>from {Number.isFinite(from) ? inr(from) : '—'}</p>
               <h3 className="mt-1 text-3xl sm:text-4xl lg:text-5xl">{item.name} <span className="italic" style={{ color: theme.accent }}>package</span></h3>
               <p className="mt-3 max-w-lg text-navy-soft">{item.tagline}</p>
               <ul className="mt-5 grid max-w-lg gap-x-5 gap-y-2 text-sm sm:grid-cols-2">

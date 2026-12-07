@@ -21,9 +21,10 @@ function reason(err: any): string {
 /** Liveness/readiness check used by Docker and uptime monitors. */
 export async function GET() {
   try {
-    await q('SELECT 1');
-    const tables = await q<{ n: number }>("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('bookings','theatres','settings')");
-    const ready = tables[0]?.n === 3;
+    // One quick round trip: connection check and "are the tables there" together.
+    const [row] = await q<{ ready: boolean }>(
+      "SELECT to_regclass('public.bookings') IS NOT NULL AND to_regclass('public.theatres') IS NOT NULL AND to_regclass('public.settings') IS NOT NULL AS ready");
+    const ready = !!row?.ready;
     return Response.json({ ok: ready, db: 'up', tables: ready ? 'ok' : 'missing — run npm run db:setup' }, { status: ready ? 200 : 503 });
   } catch (err) {
     console.error('[health] database connection failed:', (err as any)?.code, (err as any)?.message);

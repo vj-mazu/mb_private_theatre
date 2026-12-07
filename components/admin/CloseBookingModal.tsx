@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { Button, Field, Input, Modal, Select, Textarea, api, cn, useToast } from '@/components/ui';
-import { Stepper, TierSelect } from './BookingForm';
-import { PAYMENT_METHODS, addonItem, cakeCharge, computeQuote, inr, kgLabel, priceTiers, shortPackagePrice } from '@/lib/booking-rules';
+import { STAFF_MAX_GUESTS, Stepper, TierSelect } from './BookingForm';
+import { PAYMENT_METHODS, addonForBranch, addonItem, cakeCharge, computeQuote, inr, kgLabel, priceTiers, shortPackagePrice, shortSlotDiscount } from '@/lib/booking-rules';
 
 type Custom = { name: string; price: number | ''; qty: number };
 
@@ -44,18 +44,23 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
   }, [open, input, booking]);
 
   const theatre = cat?.theatres.find((t: any) => t.id === booking.theatre_id);
-  // A short-slot booking keeps its lower package prices at closing (unless the extra hours change, which re-checks the slot).
-  const short = !!booking.short_slot && extraHours === (input.extra_hours || 0);
-  const pkgPrice = (id: number) => (theatre?.prices[id] ? shortPackagePrice(theatre.prices[id].price, short, theatre.short_slot_discount) : undefined);
+  // A short-slot booking keeps the package discount it was given (unless the extra hours change, which re-checks the slot).
+  const sameTime = extraHours === (input.extra_hours || 0);
+  const slotOff = !sameTime || !theatre ? 0
+    : booking.short_discount != null ? Number(booking.short_discount)
+      : shortSlotDiscount(theatre, booking.slot_start, booking.slot_end, !!booking.short_slot);
+  const pkgPrice = (id: number) => (theatre?.prices[id] ? shortPackagePrice(theatre.prices[id].price, slotOff) : undefined);
+  // Add-ons at this branch's own prices.
+  const addons = useMemo(() => (cat?.addons || []).map((a: any) => addonForBranch(a, booking.branch_id)), [cat, booking.branch_id]);
   const pkg = cat?.packages.find((p: any) => p.id === packageId);
   const cake = cat?.cakes.find((c: any) => c.id === input.cake_id);
   const options = useMemo(() => theatre
     ? [...(cat?.packages || []).filter((p: any) => theatre.prices[p.id]).map((p: any) => ({ id: p.id, name: p.name, price: pkgPrice(p.id)! })),
       { id: null, name: 'Custom', price: theatre.base_price }]
-    : [], [cat, theatre, short]); // eslint-disable-line react-hooks/exhaustive-deps
+    : [], [cat, theatre, slotOff]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const items = selected.flatMap((a) => {
-    const ad = cat?.addons.find((x: any) => x.id === a.addon_id);
+    const ad = addons.find((x: any) => x.id === a.addon_id);
     const line = ad ? addonItem(ad, a.qty) : null;
     return line ? [line] : [];
   });
@@ -118,7 +123,7 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
       {theatre && (
         <div className="mt-3 flex items-center justify-between rounded-xl bg-cream px-3 py-2">
           <span className="text-sm">Guests <span className="text-xs text-navy-soft">({theatre.base_capacity} included · {inr(theatre.extra_person_price)} per extra)</span></span>
-          <Stepper value={guests} onChange={(v) => setGuests(Math.max(1, v))} max={theatre.max_capacity} />
+          <Stepper editable min={1} value={guests} onChange={(v) => setGuests(Math.max(1, v))} max={STAFF_MAX_GUESTS} />
         </div>
       )}
       {theatre && (
@@ -130,7 +135,7 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
 
       <h3 className="mb-2 mt-5 text-xs font-semibold text-navy-soft">Extra add-ons (charged)</h3>
       <div className="grid gap-2 sm:grid-cols-2">
-        {(cat?.addons || []).map((a: any) => {
+        {addons.map((a: any) => {
           const n = selected.find((s) => s.addon_id === a.id)?.qty || 0;
           const tiers = priceTiers(a);
           return (

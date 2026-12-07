@@ -43,7 +43,7 @@ export default function CatalogPage() {
     },
     Theatres: {
       entity: 'theatres', noun: 'Theatre', layout: 'grid',
-      defaults: { branch_id: branches[0]?.id, name: '', description: '', base_capacity: 2, max_capacity: 6, base_price: 1499, extra_person_price: 150, extra_hour_price: 400, short_slot_discount: 400, image_url: '', images: [], video_url: '', sort_order: 0, is_active: true },
+      defaults: { branch_id: branches[0]?.id, name: '', description: '', base_capacity: 2, max_capacity: 6, base_price: 1499, extra_person_price: 149, extra_hour_price: 400, short_slot_discount: 400, short_slot_discount_90: 300, image_url: '', images: [], video_url: '', sort_order: 0, is_active: true },
       title: (r) => r.name, image: (r) => r.image_url,
       subtitle: (r) => <>{branchName(r.branch_id)} · {r.base_capacity}–{r.max_capacity} guests · Custom {inr(r.base_price)}</>,
       fields: [
@@ -55,7 +55,8 @@ export default function CatalogPage() {
         { key: 'base_price', label: 'Custom (room only) price ₹', type: 'number', half: true },
         { key: 'extra_person_price', label: 'Extra person price ₹', type: 'number', half: true },
         { key: 'extra_hour_price', label: 'Extra hour price ₹', type: 'number', hint: 'Guests can add up to 2 extra hours if the next slot is free', half: true },
-        { key: 'short_slot_discount', label: 'Short slot: packages ₹ less', type: 'number', hint: 'For 1-hour and 1½-hour slots (fixed ones, and time left when extra hours squeeze a slot). Packages cost this much less; room-only price stays the same. Couple rooms ₹300, others ₹400.', half: true },
+        { key: 'short_slot_discount', label: '1-hour slot: packages ₹ less', type: 'number', hint: 'Couple rooms ₹300, others ₹400. No discount for slots starting at 9 PM or later. Room-only price stays the same.', half: true },
+        { key: 'short_slot_discount_90', label: '1½-hour slot: packages ₹ less', type: 'number', hint: 'Couple rooms ₹200, others ₹300. Also for time left when extra hours squeeze a slot.', half: true },
         { key: 'video_url', label: 'Room video (optional)', type: 'video', hint: 'Plays from "Watch room video" on the booking page. Upload an MP4 or iPhone video: it is compressed automatically.' },
         { key: 'sort_order', label: 'Display order', type: 'number', half: true },
         { key: 'image_url', label: 'Main photo', type: 'image' },
@@ -123,11 +124,12 @@ export default function CatalogPage() {
     },
     'Add-ons': {
       entity: 'addons', noun: 'Add-on', layout: 'grid',
-      defaults: { category: 'Extras', name: '', description: '', price: 0, price_tiers: [], image_url: '', sort_order: 0, is_active: true },
+      defaults: { category: 'Extras', name: '', description: '', price: 0, price_tiers: [], branch_prices: {}, image_url: '', sort_order: 0, is_active: true },
       title: (r) => r.name, image: (r) => r.image_url,
       subtitle: (r) => {
         const tiers = priceTiers(r);
-        return `${r.category} · ${tiers.length ? tiers.map((t) => `${t.label} ${inr(t.price)}`).join(' · ') : inr(r.price)}`;
+        const own = Object.keys(r.branch_prices || {}).length;
+        return `${r.category} · ${tiers.length ? tiers.map((t) => `${t.label} ${inr(t.price)}`).join(' · ') : inr(r.price)}${own ? ' · own price at a branch' : ''}`;
       },
       fields: [
         { key: 'name', label: 'Name', type: 'text', required: true, half: true },
@@ -141,7 +143,13 @@ export default function CatalogPage() {
         const rows: { qty: number | ''; price: number | ''; label: string }[] = Array.isArray(draft.price_tiers) ? draft.price_tiers : [];
         const put = (next: typeof rows) => setDraft((d) => ({ ...d, price_tiers: next }));
         const num = (v: string) => (v === '' ? '' : Number(v.replace(/\D/g, '')));
+        // Own price at a branch (empty = the normal price). Pack-priced add-ons get a price per pack.
+        const bp: Record<string, { price?: number | ''; tiers?: Record<string, number | ''> }> = draft.branch_prices && typeof draft.branch_prices === 'object' ? draft.branch_prices : {};
+        const putBranch = (id: number, next: { price?: number | ''; tiers?: Record<string, number | ''> }) => setDraft((d) => ({ ...d, branch_prices: { ...(d.branch_prices || {}), [id]: next } }));
+        const packs = rows.filter((r) => r.qty !== '' && r.price !== '' && r.label);
+        const digits = (v: string) => v.replace(/\D/g, '');
         return (
+          <div className="space-y-5">
           <div>
             <span className="mb-1.5 block text-xs font-semibold text-navy-soft">Price options (optional)</span>
             <p className="mb-2 text-xs text-navy-soft">For items sold in packs, e.g. fog: 1 pot ₹399 · 2 pots ₹699. Guests pick one option and pay that price. Leave empty to sell per piece.</p>
@@ -158,6 +166,36 @@ export default function CatalogPage() {
               </div>
             )}
             <Button type="button" size="sm" variant="secondary" className="mt-2" onClick={() => put([...rows, { qty: '', price: '', label: '' }])}><Plus className="h-4 w-4" />Add option</Button>
+          </div>
+          <div>
+            <span className="mb-1.5 block text-xs font-semibold text-navy-soft">Price at each branch (optional)</span>
+            <p className="mb-2 text-xs text-navy-soft">Leave empty to use the normal price above. The booking page and admin bookings use the chosen branch's price.</p>
+            <div className="divide-y divide-line rounded-xl border border-line bg-white">
+              {branches.map((b) => {
+                const cur = bp[b.id] || {};
+                return (
+                  <div key={b.id} className="px-3 py-2">
+                    <span className="text-sm font-medium">{b.name}</span>
+                    {packs.length === 0 ? (
+                      <div className="mt-1.5 max-w-[160px]">
+                        <Input placeholder={`Normal ${inr(Number(draft.price) || 0)}`} inputMode="numeric" value={cur.price ?? ''}
+                          onChange={(e) => putBranch(b.id, { ...cur, price: digits(e.target.value) === '' ? '' : Number(digits(e.target.value)) })} />
+                      </div>
+                    ) : (
+                      <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {packs.map((t) => (
+                          <label key={String(t.qty)} className="text-xs text-navy-soft">{t.label}
+                            <Input className="mt-1" placeholder={inr(Number(t.price))} inputMode="numeric" value={cur.tiers?.[String(t.qty)] ?? ''}
+                              onChange={(e) => putBranch(b.id, { ...cur, tiers: { ...(cur.tiers || {}), [String(t.qty)]: digits(e.target.value) === '' ? '' : Number(digits(e.target.value)) } })} />
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
           </div>
         );
       },

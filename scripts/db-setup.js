@@ -91,12 +91,12 @@ const ADDONS = [
 const PACKAGES = [
   {
     name: 'Standard', tagline: 'Everything you need for a perfect celebration', highlight: true,
-    includes: ['500g cake (choose flavour)', 'Fog entry (1 pot)', 'Celebration decoration', 'LED name & number board', 'Neon light (Happy Birthday / Love)', '4K projector & Dolby sound'],
+    includes: ['500g cake (choose flavour)', 'Fog entry (1 pot)', 'Celebration decoration', 'LED name & number board', 'Neon light (Happy Birthday / Love)', 'Big screen with projector & quality sound system'],
     price: (t) => t.standard_price || (t.capacity <= 2 ? 1499 : 2200),
   },
   {
     name: 'Premium', tagline: 'The grand celebration with every effect', highlight: false,
-    includes: ['500g cake (choose flavour)', 'Fog entry (2 pots)', 'Grand themed decoration', 'Cold pyro entry', 'Rose petals & candle heart', 'Personalised LED name', 'Bubble machine', '4K projector & Dolby sound'],
+    includes: ['500g cake (choose flavour)', 'Fog entry (2 pots)', 'Grand themed decoration', 'Cold pyro entry', 'Rose petals & candle heart', 'Personalised LED name', 'Bubble machine', 'Big screen with projector & quality sound system'],
     price: (t) => t.premium_price || (t.capacity <= 2 ? 2800 : 3500),
   },
 ];
@@ -252,7 +252,7 @@ async function main() {
       await client.query(
         `INSERT INTO theatres (id, branch_id, name, base_capacity, max_capacity, base_price, extra_person_price, image_url, images, video_url, sort_order, is_active)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-        [t.id, t.branch_id, t.name, t.capacity, isCouple ? 4 : 12, t.custom_price || t.base_price, t.extra_person_price || (isCouple ? 99 : 150),
+        [t.id, t.branch_id, t.name, t.capacity, isCouple ? 4 : 12, t.custom_price || t.base_price, t.extra_person_price || (isCouple ? 99 : 149),
           t.image_url || '', JSON.stringify(t.images || (t.image_url ? [t.image_url] : [])), /\.mp4$/.test(t.video_url || '') ? t.video_url : '', i, t.is_active !== 0]
       );
     }
@@ -317,8 +317,8 @@ async function main() {
         whatsapp: s.whatsapp_number || '919902923656', email: s.business_email || 'bookmoviebash@gmail.com',
         instagram: s.instagram_url || '', facebook: s.facebook_url || '', youtube: s.youtube_url || '',
       },
-      payment: { upi_id: '9902923656@upi', payee_name: 'Movie Bash', advance_amount: Number(s.advance_amount_flat) || 500 },
-      booking: { slot_cutoff_minutes: 30, hold_minutes: 20, max_extra_hours: 0 },
+      payment: { upi_id: '9949824897@ybl', payee_name: 'MADHAVARAPU RATHAMMA', advance_amount: Number(s.advance_amount_flat) || 500 },
+      booking: { slot_cutoff_minutes: 0, hold_minutes: 20, max_extra_hours: 0 },
       hero: {
         title: 'Your private theatre for every celebration',
         subtitle: 'Birthdays, anniversaries, proposals and movie nights — in Electronic City and BTM 1st Stage, Bengaluru.',

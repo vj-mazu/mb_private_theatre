@@ -37,9 +37,15 @@ const TESTIMONIALS = [
   ['Kumar', 'Anniversary', 'Amazing experience for our anniversary. Fog entry, cake, decoration and photo shoot were fabulous.'],
 ];
 
+// Owner's wording (Dec 2026): no "4K" claims — the rooms have projectors.
+const STORY_ROOMS_OLD = 'Every room has a big 4K screen, Dolby sound, comfortable recliners and a decorated celebration corner. Bring your own movie, choose your cake and decoration, and the whole theatre is yours.';
+// The rooms have sofas, not recliners (owner, Dec 2026).
+const STORY_ROOMS_EARLIER = 'Every room features a big screen with a projector, a quality sound system, comfortable recliners and sofas, and a beautifully decorated celebration corner. Choose your cake and decorations, and enjoy the entire theatre exclusively for yourself!';
+const STORY_ROOMS_NEW = 'Every room features a big screen with a projector, a quality sound system, comfortable sofas, and a beautifully decorated celebration corner. Choose your cake and decorations, and enjoy the entire theatre exclusively for yourself!';
+
 const STORY = {
   title: 'Made for moments that matter',
-  body: 'Movie Bash began with a simple idea: celebrations feel bigger when they are private. Today our theatres in Electronic City and BTM 1st Stage host birthdays, anniversaries, proposals and family movie nights every day.\n\nEvery room has a big 4K screen, Dolby sound, comfortable recliners and a decorated celebration corner. Bring your own movie, choose your cake and decoration, and the whole theatre is yours.',
+  body: 'Movie Bash began with a simple idea: celebrations feel bigger when they are private. Today our theatres in Electronic City and BTM 1st Stage host birthdays, anniversaries, proposals and family movie nights every day.\n\nEvery room features a big screen with a projector, a quality sound system, comfortable sofas, and a beautifully decorated celebration corner. Choose your cake and decorations, and enjoy the entire theatre exclusively for yourself!',
   quote: 'Walk in, see the setup, hit play on your favourite movie… and watch the moment turn special.',
   image: '/images/story-birthday.webp',
 };
@@ -112,8 +118,7 @@ async function updateContentNov2026(client) {
       [name, desc, image, 3 + i]);
   }
 
-  // Extra person: couple ₹99, family & celebration ₹150 (was 149 on some rooms).
-  await client.query('UPDATE theatres SET extra_person_price=150 WHERE base_capacity > 2 AND extra_person_price=149');
+  // Extra person: couple ₹99 (family & celebration are ₹149, see below).
   await client.query('UPDATE theatres SET extra_person_price=99 WHERE base_capacity <= 2 AND extra_person_price IN (149, 150)');
 
   // Couple rooms: extra hour ₹400 (was 449).
@@ -363,8 +368,19 @@ async function updateContentNov2026c(client) {
   }
 }
 
+// The first bundled celebration videos had no sound track. The replacements have new names because browsers keep
+// videos for 30 days. Only the old bundled paths are rewritten, so videos uploaded in Admin stay as they are.
+async function useVideosWithSound(client) {
+  for (const [file] of SHOWCASE_VIDEOS) {
+    const pair = [`/videos/celebrations/${file}.mp4`, `/videos/celebrations/${file}-sound.mp4`];
+    await client.query('UPDATE theatres SET video_url=$2 WHERE video_url=$1', pair);
+    await client.query('UPDATE showcase_videos SET video_url=$2 WHERE video_url=$1', pair);
+  }
+}
+
 async function ensureContent(client) {
   await updateContent(client);
+  await updateContentDec2026(client);
   // Short slots: couple room packages are ₹300 less (other rooms keep the ₹400 default). Once only, so Admin edits stay.
   await once(client, 'short_slot_couple_300', () =>
     client.query("UPDATE theatres SET short_slot_discount=300 WHERE name='Couple Theater' AND short_slot_discount=400"));
@@ -391,6 +407,155 @@ async function ensureContent(client) {
       await client.query('INSERT INTO gallery (image_url, category, sort_order) SELECT $1,$2,-1 WHERE NOT EXISTS (SELECT 1 FROM gallery WHERE image_url=$1)', [url, category]);
     }
   });
+  // BTM's own number (owner, Dec 2026). Once, and only over the shared default, so a number set in Admin stays.
+  await once(client, 'btm_phone_dec2026', () => client.query(
+    "UPDATE branches SET phone='+91 80504 60430' WHERE slug='btm-stage-2' AND phone IN ('', '+91 99029 23656')"));
+  // Owner: extra person is ₹149 in family & celebration rooms (an earlier step had made it ₹150). Once, so Admin edits stay.
+  await once(client, 'extra_person_149', () =>
+    client.query('UPDATE theatres SET extra_person_price=149 WHERE base_capacity > 2 AND extra_person_price=150'));
+  // Owner's PhonePe QR (Dec 2026): pa=9949824897@ybl, pn=MADHAVARAPU RATHAMMA. The old default ID was not a real UPI ID.
+  // Once, and only over the old default or an empty ID, so an ID set in Admin → Settings stays.
+  await once(client, 'upi_phonepe_dec2026', () => client.query(
+    `UPDATE settings SET value = value || '{"upi_id":"9949824897@ybl","payee_name":"MADHAVARAPU RATHAMMA"}'::jsonb
+     WHERE key='payment' AND coalesce(value->>'upi_id','') IN ('', '9902923656@upi')`));
+  // Branch story cards on the home page show each branch's showpiece room: Celebration Theater (E-City), Red Ruby (BTM).
+  // Once, and only where no story photo was chosen in Admin → Website → Story cards.
+  await once(client, 'branch_story_room_photos', () => client.query(
+    `UPDATE branches b SET story_image = t.image_url FROM theatres t
+     WHERE t.branch_id = b.id AND b.story_image = '' AND t.image_url <> '' AND t.name IN ('Celebration Theater', 'Red Ruby')`));
+  await useVideosWithSound(client); // keep last: earlier steps still refer to the old file names
+}
+
+/**
+ * Dec 2026 owner changes: short-slot discounts by length (none from 9 PM), slots close at their start time,
+ * 20 guests in the E-City celebration & family rooms, no "4K" wording, Kids Premium package, Rose petals in Premium.
+ * Each part runs once (or only matches the old default), so later Admin edits are kept.
+ */
+async function updateContentDec2026(client) {
+  // Keep the short-slot discount each existing booking was given, so editing or completing it never changes its price.
+  // Must run before the room rates below change. Safe every start: only fills bookings that have no amount yet.
+  await client.query(`UPDATE bookings b SET short_discount = CASE WHEN b.short_slot THEN t.short_slot_discount ELSE 0 END
+    FROM theatres t WHERE t.id = b.theatre_id AND b.short_discount IS NULL`);
+
+  // Short slots: couple rooms ₹300 (1 hour) / ₹200 (1½ hours); other rooms ₹400 / ₹300.
+  await once(client, 'short_slot_rates_dec2026', async () => {
+    await client.query('UPDATE theatres SET short_slot_discount=300 WHERE base_capacity <= 2 AND short_slot_discount IN (300, 400)');
+    await client.query('UPDATE theatres SET short_slot_discount_90=200 WHERE base_capacity <= 2');
+    await client.query('UPDATE theatres SET short_slot_discount_90=300 WHERE base_capacity > 2');
+  });
+
+  // A slot can no longer be booked once its start time has passed (was 30 minutes after).
+  await once(client, 'slot_cutoff_zero', () => client.query(
+    `UPDATE settings SET value = jsonb_set(value, '{slot_cutoff_minutes}', '0') WHERE key='booking' AND (value->>'slot_cutoff_minutes') = '30'`));
+
+  // Electronic City celebration & family rooms: 6 included, up to 20 guests on the website.
+  await once(client, 'ecity_rooms_20_guests', () => client.query(
+    "UPDATE theatres SET max_capacity=20 WHERE name IN ('Celebration Theater', 'Family Theatre') AND max_capacity=12"));
+
+  // "Our story" rooms paragraph (only while it is still the old default text).
+  await client.query(`UPDATE settings SET value = jsonb_set(value, '{body}', to_jsonb(replace(value->>'body', $1, $2)))
+    WHERE key='story' AND strpos(value->>'body', $1) > 0`, [STORY_ROOMS_OLD, STORY_ROOMS_NEW]);
+  await client.query(`UPDATE settings SET value = jsonb_set(value, '{body}', to_jsonb(replace(value->>'body', $1, $2)))
+    WHERE key='story' AND strpos(value->>'body', $1) > 0`, [STORY_ROOMS_EARLIER, STORY_ROOMS_NEW]);
+  // No recliners: the package line and room descriptions say sofas (only the exact old wording is changed).
+  await client.query(`UPDATE packages SET includes = (
+      SELECT jsonb_agg(CASE WHEN x = 'Comfy recliner sofas' THEN 'Comfortable sofas' ELSE x END ORDER BY i) FROM jsonb_array_elements_text(includes) WITH ORDINALITY AS t(x, i))
+    WHERE includes ? 'Comfy recliner sofas'`);
+  await client.query("UPDATE theatres SET description = replace(description, 'comfy recliner sofas', 'comfy sofas') WHERE description LIKE '%comfy recliner sofas%'");
+  // "4K projector & Dolby sound" line (Custom package / package lists) -> projector & quality sound system.
+  const OLD_AV = '4K projector & Dolby sound', NEW_AV = 'Big screen with projector & quality sound system';
+  await client.query(`UPDATE packages SET includes = (
+      SELECT jsonb_agg(CASE WHEN x = $1 THEN $2 ELSE x END ORDER BY i) FROM jsonb_array_elements_text(includes) WITH ORDINALITY AS t(x, i))
+    WHERE includes ? $1`, [OLD_AV, NEW_AV]);
+  await client.query(`UPDATE settings SET value = jsonb_set(value, '{includes}', (
+      SELECT jsonb_agg(CASE WHEN x = $1 THEN $2 ELSE x END ORDER BY i) FROM jsonb_array_elements_text(value->'includes') WITH ORDINALITY AS t(x, i)))
+    WHERE key='custom_package' AND jsonb_typeof(value->'includes') = 'array' AND value->'includes' ? $1`, [OLD_AV, NEW_AV]);
+
+  // The add-on list is exactly the owner's live list (Dec 2026), in this order.
+  await once(client, 'addons_list_dec2026', () => syncAddons(client));
+
+  // Kids Premium: everything in Standard + kids' theme extras, for the 6-person rooms (same price as Premium).
+  await once(client, 'kids_premium_package', async () => {
+    if ((await client.query("SELECT 1 FROM packages WHERE name ILIKE '%kids%'")).rowCount) return;
+    const addonId = async (name) => (await client.query('SELECT id FROM addons WHERE name=$1 ORDER BY id LIMIT 1', [name])).rows[0]?.id;
+    const included = [];
+    for (const [name, qty] of [['Fog Entry', 2], ['LED Name / Number', 1], ['Bubble Entry', 1], ["Kid's Theme Cutout", 1]]) {
+      const id = await addonId(name);
+      if (id) included.push({ addon_id: id, qty });
+    }
+    const { rows: [pkg] } = await client.query(`INSERT INTO packages (name, tagline, includes, includes_cake, included_addons, image_url, highlight, sort_order)
+      VALUES ('Kids Premium', 'Everything in Standard, plus a kids'' theme', $1, true, $2, '/images/ecity/kids-family-1.webp', false,
+        COALESCE((SELECT sort_order FROM packages WHERE name='Premium' LIMIT 1), 1) + 1) RETURNING id`,
+      [JSON.stringify(['Everything in Standard', 'Fog entry – 2 pots', 'Theme cutouts 🦁🦄🦸🐟', 'Baby car or cart entry 🚗', 'Personalised LED name (1-ft letters)', 'Bubble entry 🫧']),
+        JSON.stringify(included)]);
+    await client.query(`INSERT INTO package_prices (package_id, theatre_id, price, original_price)
+      SELECT $1, id, 3500, 4200 FROM theatres WHERE base_capacity > 2 ON CONFLICT DO NOTHING`, [pkg.id]);
+  });
+
+  // Kids Premium made before the theme cutout add-on existed: show the cutout as included too.
+  await once(client, 'kids_premium_cutout', () => client.query(`UPDATE packages p SET included_addons = COALESCE(p.included_addons, '[]'::jsonb) || jsonb_build_array(jsonb_build_object('addon_id', a.id, 'qty', 1))
+    FROM (SELECT id FROM addons WHERE name = 'Kid''s Theme Cutout' ORDER BY id LIMIT 1) a
+    WHERE p.name = 'Kids Premium' AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(p.included_addons, '[]'::jsonb)) x WHERE (x->>'addon_id')::int = a.id)`));
+
+  // Premium already lists rose petals; once Admin has the "Rose petals" add-on, Premium shows it as included.
+  // Marked done only when that add-on exists, so it still applies on a database where it is added later.
+  const ROSE = 'migrated_premium_rose_petals';
+  if (!(await client.query('SELECT 1 FROM settings WHERE key=$1', [ROSE])).rowCount) {
+    const { rows: [rose] } = await client.query("SELECT id FROM addons WHERE name ILIKE 'rose petal%' ORDER BY is_active DESC, id LIMIT 1");
+    if (rose) {
+      await client.query(`UPDATE packages SET included_addons = COALESCE(included_addons, '[]'::jsonb) || jsonb_build_array(jsonb_build_object('addon_id', $1::int, 'qty', 1))
+        WHERE name='Premium' AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(included_addons, '[]'::jsonb)) x WHERE (x->>'addon_id')::int = $1)`, [rose.id]);
+      await client.query("INSERT INTO settings (key, value) VALUES ($1, 'true'::jsonb) ON CONFLICT (key) DO NOTHING", [ROSE]);
+    }
+  }
+}
+
+// The owner's add-on list (from the live site, Dec 2026): [category, name, description, price, photo, price options].
+const FOG_PACKS = [{ qty: 1, price: 399, label: '1 pot' }, { qty: 2, price: 699, label: '2 pots' }, { qty: 3, price: 1000, label: '3 pots' }, { qty: 5, price: 1500, label: '5 pots' }];
+const ADDONS_LIST = [
+  ['Extras', "Kid's Car entry", '', 799, '/images/addons/kids-car-entry-v2.webp', []],
+  ['Extras', 'Baby Cart entry', '', 799, '/images/addons/baby-cart-entry-v2.webp', []],
+  ['Extras', "Kid's Theme Cutout", '', 250, '/images/addons/kids-theme-cutout.webp', []],
+  ['Extras', 'Flexi 6 Feet height and 3 Width', '', 1200, '/images/addons/flexi-6x3.webp', []],
+  ['Extras', 'Rose petals (I ❤ U / HBD) with candles', '', 250, '/images/addons/rose-petals-candles.webp', []],
+  ['Entry', 'Fog Entry', 'Dense fog for a cinematic walk-in. Choose 1, 2, 3 or 5 pots.', 399, '/images/addons/fog-entry-v2.webp', FOG_PACKS],
+  ['Entry', 'Cold Pyro Sparkle Entry', 'Indoor-safe cold fire fountains.', 799, '/images/addons/cold-pyro-v2.webp', []],
+  ['Entry', 'Bubble Entry', 'Bubble machine for a dreamy entry.', 250, '/images/addons/bubble-entry-v2.webp', []],
+  ['Decor', 'LED Name / Number', 'Glowing LED name or number.', 250, '/images/addons/led-name-number-v2.webp', []],
+  ['Gifts', 'Bouquet', 'Fresh hand-tied flower bouquet.', 399, '/images/addons/rose-bouquet.webp', []],
+  ['Gifts', 'Teddy Mascot Entry (30 mins)', 'Giant teddy mascot surprise entry.', 500, '/images/addons/teddy-mascot.webp', []],
+  ['Photography', 'DSLR Photography – 30 mins', 'Dedicated photographer for 30 minutes, edited photos.', 499, '/images/addons/dslr-photography.webp', []],
+  ['Photography', 'DSLR Photography – 1 hour', 'Dedicated photographer for 1 hour, edited photos.', 999, '/images/addons/dslr-photography.webp', []],
+  ['Photography', 'iPhone Reel (1 minute)', '1-minute edited reel shot on iPhone.', 500, '/images/addons/iphone-reel.webp', []],
+];
+// Photos shipped with the code earlier; a row still using one gets the new photo. Photos uploaded in Admin are kept.
+const OLD_ADDON_PHOTOS = ['', '/images/addons/fog-entry.webp', '/images/addons/fog-entry-pots.webp', '/images/addons/cold-pyro.webp', '/images/addons/cold-pyro-entry.webp',
+  '/images/addons/bubble-entry.webp', '/images/addons/bubble-entry-party.webp', '/images/addons/bubble-entry-machine.webp', '/images/addons/led-name-board.webp',
+  '/images/addons/led-name-number.webp', '/images/addons/kids-car-entry.webp', '/images/addons/baby-cart-entry.webp'];
+
+/**
+ * Makes the add-ons exactly the owner's list: same names, order, prices, pack prices and categories. Matching rows
+ * (by name, ignoring case, spaces and apostrophes) are updated, missing ones added, anything else switched off
+ * (not deleted: old bookings keep their lines).
+ */
+async function syncAddons(client) {
+  const key = (s) => String(s).toLowerCase().replace(/['’\s]/g, '');
+  const { rows } = await client.query('SELECT id, name, image_url FROM addons ORDER BY id');
+  const keep = new Set();
+  for (const [i, [category, name, description, price, photo, tiers]] of ADDONS_LIST.entries()) {
+    const row = rows.find((r) => !keep.has(r.id) && key(r.name) === key(name));
+    if (row) {
+      keep.add(row.id);
+      await client.query(`UPDATE addons SET category=$2, name=$3, description=$4, price=$5, price_tiers=$6, sort_order=$7, is_active=true,
+          image_url = CASE WHEN image_url = ANY($9::text[]) THEN $8 ELSE image_url END WHERE id=$1`,
+        [row.id, category, name, description, price, JSON.stringify(tiers), i, photo, OLD_ADDON_PHOTOS]);
+    } else {
+      const { rows: [n] } = await client.query(`INSERT INTO addons (category, name, description, price, price_tiers, image_url, sort_order)
+        VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [category, name, description, price, JSON.stringify(tiers), photo, i]);
+      keep.add(n.id);
+    }
+  }
+  await client.query('UPDATE addons SET is_active=false WHERE NOT (id = ANY($1::int[]))', [[...keep]]);
 }
 
 // Home page videos (Admin → Website → Videos): [file in /public/videos/celebrations, room, title].
@@ -402,9 +567,9 @@ const SHOWCASE_VIDEOS = [
 
 async function seedShowcaseVideos(client) {
   for (const [i, [file, room, title]] of SHOWCASE_VIDEOS.entries()) {
-    if (!fs.existsSync(path.join(root, 'public', 'videos', 'celebrations', `${file}.mp4`))) continue;
+    if (!fs.existsSync(path.join(root, 'public', 'videos', 'celebrations', `${file}-sound.mp4`))) continue;
     await client.query('INSERT INTO showcase_videos (title, room, video_url, poster_url, sort_order) VALUES ($1,$2,$3,$4,$5)',
-      [title, room, `/videos/celebrations/${file}.mp4`, `/images/ecity/posters/${file}.webp`, i]);
+      [title, room, `/videos/celebrations/${file}-sound.mp4`, `/images/ecity/posters/${file}.webp`, i]);
   }
   console.log('Seeded home page videos.');
 }

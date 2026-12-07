@@ -47,7 +47,7 @@ const actionSchema = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('close'),
     package_id: z.coerce.number().int().positive().nullable().optional(),
-    guests: z.coerce.number().int().min(1).max(50).optional(),
+    guests: z.coerce.number().int().min(1).max(500).optional(), // staff: no room limit (large groups)
     extra_hours: z.coerce.number().int().min(0).max(2).optional(),
     addons: z.array(z.object({ addon_id: z.coerce.number().int(), qty: z.coerce.number().int().min(1).max(20) })).max(40),
     custom_items: z.array(z.object({ name: z.string().min(1).max(80), price: z.coerce.number().int().min(0).max(1000000), qty: z.coerce.number().int().min(1).max(50) })).max(30),

@@ -13,7 +13,7 @@ export function addDays(date: string, days: number): string {
 }
 
 /** "18:30" -> "6:30 PM" */
-export function to12h(hhmm: string): string {
+function to12h(hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number);
   const hour = h % 24;
   return `${hour % 12 || 12}:${String(m).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
@@ -39,9 +39,43 @@ export const SHORT_SLOT_MINUTES = [90, 60];
 /** Any slot of 1½ hours or less (a fixed one in the timetable, or one squeezed by extra hours) is a short slot. */
 export const isShortLength = (minutes: number) => minutes <= SHORT_SLOT_MINUTES[0];
 
-/** Package price in a short slot: the theatre's short-slot discount less. The room-only (Custom) price never changes. */
-export const shortPackagePrice = (price: number, short: boolean, discount: number) =>
-  short ? Math.max(0, price - Math.max(0, discount || 0)) : price;
+/** Short slots that start at or after this time (9:00 PM, business-day minutes) get no discount. */
+const SHORT_DISCOUNT_UNTIL_MIN = 21 * 60;
+
+interface ShortDiscountRates { short_slot_discount: number; short_slot_discount_90?: number | null }
+
+/**
+ * ₹ off every package for a short slot (the room-only Custom price never changes):
+ * a slot of up to 1 hour gets the theatre's 1-hour amount, up to 1½ hours the 1½-hour amount.
+ * Slots starting at 9:00 PM or later (including after midnight) get nothing. Not short = 0.
+ */
+export function shortSlotDiscount(t: ShortDiscountRates, start: string, end: string, short: boolean): number {
+  if (!short || !start || !end) return 0;
+  if (dayMinutes(start) >= SHORT_DISCOUNT_UNTIL_MIN) return 0;
+  const [a, b] = [start, end].map((x) => x.split(':').map(Number)).map(([h, m]) => h * 60 + m);
+  const mins = ((b - a) % 1440 + 1440) % 1440;
+  const amount = mins <= 60 ? t.short_slot_discount : (t.short_slot_discount_90 ?? t.short_slot_discount);
+  return Math.max(0, Math.round(Number(amount) || 0));
+}
+
+/** Package price after a short-slot discount. */
+export const shortPackagePrice = (price: number, discount: number) => Math.max(0, price - Math.max(0, discount || 0));
+
+/**
+ * An add-on as sold at one branch: its own price (and pack prices) for that branch when Admin set one,
+ * otherwise the normal price. `branch_prices` = { [branchId]: { price?: number, tiers?: { [qty]: price } } }.
+ */
+export function addonForBranch<T extends { price: number; price_tiers?: unknown; branch_prices?: unknown }>(a: T, branchId: number | null | undefined): T {
+  const all = a.branch_prices && typeof a.branch_prices === 'object' ? (a.branch_prices as Record<string, any>) : null;
+  const bp = all && branchId != null ? all[String(branchId)] : null;
+  if (!bp || typeof bp !== 'object') return a;
+  const own = (v: unknown) => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) || Number(v) < 0 ? null : Math.round(Number(v)));
+  const price = own(bp.price);
+  const tiers = Array.isArray(a.price_tiers)
+    ? (a.price_tiers as any[]).map((t) => { const p = own(bp.tiers?.[String(t?.qty)]); return p === null ? t : { ...t, price: p }; })
+    : a.price_tiers;
+  return { ...a, price: price ?? a.price, price_tiers: tiers };
+}
 
 /** "1 hour", "1½ hours", "2 hours" for a slot's start/end. */
 export function durationLabel(start: string, end: string): string {
@@ -56,7 +90,7 @@ export function durationLabel(start: string, end: string): string {
  * The business day runs past midnight: a slot that starts before this time (e.g. 12:00 AM – 1:00 AM)
  * belongs to the night of the booking date, after the evening slots.
  */
-export const DAY_ROLLOVER_MIN = 5 * 60;
+const DAY_ROLLOVER_MIN = 5 * 60;
 
 /** "HH:MM" -> minutes from midnight of the booking date (after-midnight starts count past 1440). */
 export function dayMinutes(t: string): number {
@@ -65,7 +99,7 @@ export function dayMinutes(t: string): number {
   return min < DAY_ROLLOVER_MIN ? min + 1440 : min;
 }
 
-export interface Span { start: number; end: number }
+interface Span { start: number; end: number }
 /** Minutes from midnight of the booking date; slots past midnight continue beyond 1440. */
 export function slotSpan(start: string, end: string, extraHours = 0): Span {
   const s = dayMinutes(start);
@@ -115,8 +149,8 @@ export type BookingItem = { kind: 'addon' | 'custom'; addon_id?: number | null; 
 export const chargedQty = (it: BookingItem) => Math.max(0, Math.round(it.qty) - Math.max(0, it.included || 0));
 
 /** A fixed pack price for an add-on, e.g. { qty: 2, price: 699, label: '2 pots' }. */
-export interface PriceTier { qty: number; price: number; label: string }
-export interface AddonLike { id: number; name: string; price: number; price_tiers?: unknown }
+interface PriceTier { qty: number; price: number; label: string }
+interface AddonLike { id: number; name: string; price: number; price_tiers?: unknown }
 
 /** Valid pack prices of an add-on, smallest pack first. Empty = sold per piece at `price`. */
 export function priceTiers(a: { price_tiers?: unknown } | null | undefined): PriceTier[] {
@@ -141,7 +175,7 @@ export function addonItem(a: AddonLike, qty: number): BookingItem | null {
   return { kind: 'addon', addon_id: a.id, name: `${a.name} · ${tier.label}`, price: tier.price, qty: 1, option: tier.qty };
 }
 
-export interface QuoteInput {
+interface QuoteInput {
   basePrice: number;          // package price for this theatre, or theatre custom price
   includesCake: boolean;      // cake is part of the package
   baseCapacity: number;
@@ -225,3 +259,13 @@ export const PAYMENT_METHODS = [
   { value: 'card', label: 'Card' },
   { value: 'bank', label: 'Bank transfer' },
 ];
+
+/**
+ * Packages shown as one choice with an Adult / Kids switch: a package named "Kids X" becomes the kids
+ * version of the package named "X" (Premium → Kids Premium). Other packages stand alone; a "Kids X"
+ * without a matching "X" stays a normal package.
+ */
+export function groupKidsVariants<T extends { name: string }>(items: T[]): { main: T; kids?: T }[] {
+  const mains = items.filter((p) => !items.some((m) => p.name === `Kids ${m.name}`));
+  return mains.map((main) => ({ main, kids: items.find((p) => p.name === `Kids ${main.name}`) }));
+}

@@ -1,21 +1,41 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { Phone } from 'lucide-react';
+import type { BranchCall } from '@/lib/contacts';
 
 /** Floating contact buttons (bottom right): call and WhatsApp. Hidden on the booking and ticket pages. */
-export function WhatsAppButton({ number, phone }: { number: string; phone?: string }) {
+export function WhatsAppButton({ number, calls }: { number: string; calls: BranchCall[] }) {
   const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [pathname]);
   if (pathname.startsWith('/book') || pathname.startsWith('/ticket')) return null;
   const wa = number.replace(/\D/g, '');
-  const tel = (phone || '').replace(/[^\d+]/g, '');
   const btn = 'flex items-center justify-center rounded-full p-3.5 text-white shadow-lift transition-transform duration-300 ease-smooth hover:scale-105';
   return (
     <div className="fixed bottom-5 right-5 z-30 flex animate-fade-in flex-col items-center gap-3">
-      {tel && (
-        <a href={`tel:${tel}`} aria-label="Call us" className={`${btn} bg-brand-600`}>
+      {calls.length === 1 && (
+        <a href={calls[0].href} aria-label="Call us" className={`${btn} bg-brand-600`}>
           <Phone className="h-6 w-6" aria-hidden="true" />
         </a>
+      )}
+      {calls.length > 1 && (
+        <div className="relative">
+          {open && (
+            <div className="absolute bottom-0 right-full mr-3 w-60 space-y-1.5 rounded-2xl border border-line bg-white p-2 shadow-lift">
+              {calls.map((c) => (
+                <a key={c.name} href={c.href} onClick={() => setOpen(false)} className="block rounded-xl px-3 py-2 hover:bg-brand-50">
+                  <span className="block text-sm font-semibold text-navy">{c.name}</span>
+                  <span className="block text-xs text-navy-soft">{c.phone}</span>
+                </a>
+              ))}
+            </div>
+          )}
+          <button type="button" onClick={() => setOpen(!open)} aria-label="Call us" aria-expanded={open} className={`${btn} bg-brand-600`}>
+            <Phone className="h-6 w-6" aria-hidden="true" />
+          </button>
+        </div>
       )}
       {wa && (
         <a href={`https://wa.me/${wa}?text=${encodeURIComponent('Hi Movie Bash, I would like to know more about booking.')}`}

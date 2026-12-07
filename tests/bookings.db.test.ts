@@ -187,81 +187,127 @@ test('revenue counts only completed bookings; advances are shown separately', { 
   assert.equal(r.advances.no_show_count, 1);
 });
 
-// ---- Short slots: a test room with Celebration Theater's timings (7:00-9:00 PM, 9:15-11:15 PM, 11:30 PM-1:00 AM). ----
+// ---- Short slots: a test room with slots 5:00-7:00 PM, 7:15-9:15 PM, 9:30-11:00 PM (1½ h, after 9 PM). ----
+// Short-slot discount: ₹400 for up to 1 hour, ₹300 for up to 1½ hours, nothing for slots starting at 9 PM or later.
 async function shortRoom() {
-  let t = await db.one<any>("SELECT id FROM theatres WHERE name='TEST Short Room'");
+  let t = await db.one<any>("SELECT id FROM theatres WHERE name='TEST Short Room Dec'");
   if (!t) {
-    t = await db.one<any>(`INSERT INTO theatres (branch_id, name, base_capacity, max_capacity, base_price, extra_person_price, extra_hour_price, short_slot_discount, sort_order, is_active)
-      VALUES ($1,'TEST Short Room',6,12,1699,150,750,400,99,true) RETURNING id`, [fx.branch]);
-    for (const [a, b] of [['19:00', '21:00'], ['21:15', '23:15'], ['23:30', '01:00']]) {
+    t = await db.one<any>(`INSERT INTO theatres (branch_id, name, base_capacity, max_capacity, base_price, extra_person_price, extra_hour_price, short_slot_discount, short_slot_discount_90, sort_order, is_active)
+      VALUES ($1,'TEST Short Room Dec',6,12,1699,150,750,400,300,99,true) RETURNING id`, [fx.branch]);
+    for (const [a, b] of [['17:00', '19:00'], ['19:15', '21:15'], ['21:30', '23:00']]) {
       await db.q('INSERT INTO slots (theatre_id, start_time, end_time, is_active) VALUES ($1,$2,$3,true)', [t.id, a, b]);
     }
     await db.q('INSERT INTO package_prices (package_id, theatre_id, price) VALUES ($1,$2,2200)', [fx.pkg, t.id]);
   }
   const ids = await db.q<any>('SELECT id, start_time FROM slots WHERE theatre_id=$1', [t.id]);
   const by = (s: string) => ids.find((r) => r.start_time === s).id;
-  return { theatre: t.id, seven: by('19:00'), nine: by('21:15'), late: by('23:30') };
+  return { theatre: t.id, five: by('17:00'), seven: by('19:15'), late: by('21:30') };
 }
 const roomForm = (r: { theatre: number }, over: Record<string, unknown>) => form({ theatre_id: r.theatre, guests: 6, ...over });
+/** 5:00 PM booking +1 hour (to 8:00 PM) squeezes the 7:15 slot into 8:15 - 9:15 PM (1 hour, before 9 PM). */
+async function squeeze(r: Awaited<ReturnType<typeof shortRoom>>) {
+  await m.createBooking(roomForm(r, { slot_id: r.late, phone: '9000000001' }), STAFF);
+  return m.createBooking(roomForm(r, { slot_id: r.five, extra_hours: 1, phone: '9000000002' }), STAFF);
+}
+async function fixedSlot(r: { theatre: number }, start: string, end: string) {
+  const row = await db.one<any>('SELECT id FROM slots WHERE theatre_id=$1 AND start_time=$2', [r.theatre, start]);
+  return row ?? db.one<any>('INSERT INTO slots (theatre_id, start_time, end_time, is_active) VALUES ($1,$2,$3,true) RETURNING id', [r.theatre, start, end]);
+}
 
-test('short slot: your Celebration case is sold as 10:15 - 11:15 PM with packages ₹400 less', { skip }, async () => {
+test('short slot squeezed to 1 hour before 9 PM: packages ₹400 less', { skip }, async () => {
   const r = await shortRoom();
-  await m.createBooking(roomForm(r, { slot_id: r.late }), STAFF);
-  await m.createBooking(roomForm(r, { slot_id: r.seven, extra_hours: 1 }), STAFF); // 7:00 - 10:00 PM
-  const s = (await occupancy.daySchedule([r.theatre], DATE)).find((x) => x.id === r.nine)!;
+  await squeeze(r);
+  const s = (await occupancy.daySchedule([r.theatre], DATE)).find((x) => x.id === r.seven)!;
   assert.deepEqual([s.status, s.short], ['open', true]);
 
-  const b = await m.createBooking(roomForm(r, { slot_id: r.nine }), CUSTOMER);
+  const b = await m.createBooking(roomForm(r, { slot_id: r.seven }), CUSTOMER);
   assert.equal(b.total, 2200 - 400);
   const full = await m.getBooking({ id: b.id });
-  assert.equal(full.short_slot, true);
-  assert.deepEqual([full.slot_start, full.slot_end], ['22:15', '23:15']);
-  assert.equal(full.slot_label, '10:15 PM – 11:15 PM');
+  assert.deepEqual([full.short_slot, full.short_discount], [true, 400]);
+  assert.deepEqual([full.slot_start, full.slot_end], ['20:15', '21:15']);
+  assert.equal(full.slot_label, '8:15 PM – 9:15 PM');
 });
 
 test('short slot: room-only price stays the same and extra hours are refused', { skip }, async () => {
   const r = await shortRoom();
-  await m.createBooking(roomForm(r, { slot_id: r.late }), STAFF);
-  await m.createBooking(roomForm(r, { slot_id: r.seven, extra_hours: 1 }), STAFF);
-  await assert.rejects(m.createBooking(roomForm(r, { slot_id: r.nine, extra_hours: 1 }), STAFF), /short slot/);
-  const roomOnly = await m.createBooking(roomForm(r, { slot_id: r.nine, package_id: null }), STAFF);
+  await squeeze(r);
+  await assert.rejects(m.createBooking(roomForm(r, { slot_id: r.seven, extra_hours: 1 }), STAFF), /short slot/);
+  const roomOnly = await m.createBooking(roomForm(r, { slot_id: r.seven, package_id: null }), STAFF);
   assert.equal(roomOnly.total, 1699);
 });
 
-test('short slot: editing the booking keeps its time and price, even after the long booking is cancelled', { skip }, async () => {
+test('short slot: editing or completing keeps the discount given, even after the long booking is cancelled or rates change', { skip }, async () => {
   const r = await shortRoom();
-  await m.createBooking(roomForm(r, { slot_id: r.late }), STAFF);
-  const long = await m.createBooking(roomForm(r, { slot_id: r.seven, extra_hours: 1 }), STAFF);
-  const b = await m.createBooking(roomForm(r, { slot_id: r.nine }), STAFF);
+  const long = await squeeze(r);
+  const b = await m.createBooking(roomForm(r, { slot_id: r.seven }), STAFF);
   await m.setStatus(long.id, 'cancelled', 'Test staff', { reason: 'test' });
-
-  const edited = await m.updateBooking(b.id, { ...m.bookingToInput(await m.getBooking({ id: b.id })), customer_name: 'Edited Name' }, STAFF);
-  assert.equal(edited.customer_name, 'Edited Name');
-  assert.equal(edited.total, 1800);
-  const after = await m.getBooking({ id: b.id });
-  assert.deepEqual([after.slot_start, after.slot_end, after.short_slot], ['22:15', '23:15', true]);
+  await db.q('UPDATE theatres SET short_slot_discount=100 WHERE id=$1', [r.theatre]);
+  try {
+    const edited = await m.updateBooking(b.id, { ...m.bookingToInput(await m.getBooking({ id: b.id })), customer_name: 'Edited Name' }, STAFF);
+    assert.equal(edited.customer_name, 'Edited Name');
+    assert.equal(edited.total, 1800);
+    const after = await m.getBooking({ id: b.id });
+    assert.deepEqual([after.slot_start, after.slot_end, after.short_slot, after.short_discount], ['20:15', '21:15', true, 400]);
+  } finally {
+    await db.q('UPDATE theatres SET short_slot_discount=400 WHERE id=$1', [r.theatre]);
+  }
 });
 
 test('normal slots are not affected: full price when nothing is squeezed', { skip }, async () => {
   const r = await shortRoom();
-  const b = await m.createBooking(roomForm(r, { slot_id: r.nine }), CUSTOMER);
+  const b = await m.createBooking(roomForm(r, { slot_id: r.seven }), CUSTOMER);
   assert.equal(b.total, 2200);
-  assert.equal((await m.getBooking({ id: b.id })).short_slot, false);
+  const full = await m.getBooking({ id: b.id });
+  assert.deepEqual([full.short_slot, full.short_discount], [false, 0]);
 });
 
-test('a fixed 1-hour slot charges packages the room’s short-slot discount less (room only unchanged)', { skip }, async () => {
+test('a fixed 1-hour slot: packages the 1-hour discount less (room only unchanged)', { skip }, async () => {
   const r = await shortRoom();
-  let one = await db.one<any>("SELECT id FROM slots WHERE theatre_id=$1 AND start_time='16:00'", [r.theatre]);
-  if (!one) one = await db.one<any>("INSERT INTO slots (theatre_id, start_time, end_time, is_active) VALUES ($1,'16:00','17:00',true) RETURNING id", [r.theatre]);
-  await db.q('UPDATE theatres SET short_slot_discount=300 WHERE id=$1', [r.theatre]);
+  const one = await fixedSlot(r, '14:00', '15:00');
+  const pkgBooking = await m.createBooking(roomForm(r, { slot_id: one.id }), CUSTOMER);
+  assert.equal(pkgBooking.total, 2200 - 400);
+  assert.equal((await m.getBooking({ id: pkgBooking.id })).short_slot, true);
+  const roomOnly = await m.createBooking(roomForm(r, { slot_id: one.id, package_id: null, booking_date: addDays(DATE, 1) }), STAFF);
+  assert.equal(roomOnly.total, 1699);
+});
+
+test('a fixed 1½-hour slot before 9 PM: packages the 1½-hour discount less', { skip }, async () => {
+  const r = await shortRoom();
+  const slot = await fixedSlot(r, '11:00', '12:30');
+  const b = await m.createBooking(roomForm(r, { slot_id: slot.id }), CUSTOMER);
+  assert.equal(b.total, 2200 - 300);
+});
+
+test('no short-slot discount for slots starting at 9 PM or later (fixed 9:30 - 11:00 PM)', { skip }, async () => {
+  const r = await shortRoom();
+  const b = await m.createBooking(roomForm(r, { slot_id: r.late }), CUSTOMER);
+  assert.equal(b.total, 2200);
+  const full = await m.getBooking({ id: b.id });
+  assert.deepEqual([full.short_slot, full.short_discount], [true, 0]);
+});
+
+test('guests: the website keeps the room maximum, staff can book any group size', { skip }, async () => {
+  const r = await shortRoom();
+  await assert.rejects(m.createBooking(roomForm(r, { slot_id: r.five, guests: 13 }), CUSTOMER), /up to 12 guests/);
+  const big = await m.createBooking(roomForm(r, { slot_id: r.five, guests: 40 }), STAFF);
+  assert.equal(big.guests, 40);
+  assert.equal(big.total, 2200 + (40 - 6) * 149);
+});
+
+test('add-on price per branch: the booking charges that branch’s own price, other branches the normal one', { skip }, async () => {
+  const a = await db.one<any>(`INSERT INTO addons (category, name, price, price_tiers, branch_prices)
+    VALUES ('Extras', 'TEST Branch Addon', 400, $1, $2) RETURNING id`,
+    [JSON.stringify([{ qty: 1, price: 400, label: '1 pot' }, { qty: 2, price: 700, label: '2 pots' }]), JSON.stringify({ [fx.branch]: { tiers: { 2: 650 } } })]);
+  const b = await db.one<any>(`INSERT INTO addons (category, name, price, branch_prices) VALUES ('Extras', 'TEST Branch Addon B', 399, $1) RETURNING id`,
+    [JSON.stringify({ [fx.branch]: { price: 349 }, 999999: { price: 1 } })]);
   try {
-    const pkgBooking = await m.createBooking(roomForm(r, { slot_id: one.id }), CUSTOMER);
-    assert.equal(pkgBooking.total, 2200 - 300);
-    assert.equal((await m.getBooking({ id: pkgBooking.id })).short_slot, true);
-    const roomOnly = await m.createBooking(roomForm(r, { slot_id: one.id, package_id: null, booking_date: addDays(DATE, 1) }), STAFF);
-    assert.equal(roomOnly.total, 1699);
+    const bk = await m.createBooking(form({ addons: [{ addon_id: a.id, qty: 2 }, { addon_id: b.id, qty: 2 }] }), CUSTOMER);
+    assert.equal(bk.items_amount, 650 + 2 * 349);
+    assert.equal(bk.total, fx.price + 650 + 698);
+    const one = await m.createBooking(form({ slot_id: fx.other, addons: [{ addon_id: a.id, qty: 1 }] }), CUSTOMER);
+    assert.equal(one.items_amount, 400, 'no own price for 1 pot: the normal price');
   } finally {
-    await db.q('UPDATE theatres SET short_slot_discount=400 WHERE id=$1', [r.theatre]);
+    await db.q("DELETE FROM addons WHERE name LIKE 'TEST Branch Addon%'");
   }
 });
 
@@ -269,11 +315,11 @@ test('the same person can book a slot with extra time and then the short slot af
   const r = await shortRoom();
   await m.createBooking(roomForm(r, { slot_id: r.late, phone: '9000000001' }), STAFF);
   const same = { phone: '9876543210', customer_name: 'Same Guest' };
-  const first = await m.createBooking(roomForm(r, { ...same, slot_id: r.seven, extra_hours: 1 }), CUSTOMER); // 7:00 - 10:00 PM
-  const second = await m.createBooking(roomForm(r, { ...same, slot_id: r.nine }), CUSTOMER); // 10:15 - 11:15 PM short
+  const first = await m.createBooking(roomForm(r, { ...same, slot_id: r.five, extra_hours: 1 }), CUSTOMER); // 5:00 - 8:00 PM
+  const second = await m.createBooking(roomForm(r, { ...same, slot_id: r.seven }), CUSTOMER); // 8:15 - 9:15 PM short
   assert.equal(first.status, 'awaiting_payment');
   assert.equal(second.status, 'awaiting_payment');
   assert.equal(second.total, 1800);
   // ...but not the same slot twice.
-  await assert.rejects(m.createBooking(roomForm(r, { ...same, slot_id: r.nine }), CUSTOMER), /just booked/);
+  await assert.rejects(m.createBooking(roomForm(r, { ...same, slot_id: r.seven }), CUSTOMER), /just booked/);
 });

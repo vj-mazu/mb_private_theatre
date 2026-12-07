@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS theatres (
   base_capacity       INTEGER NOT NULL DEFAULT 2,
   max_capacity        INTEGER NOT NULL DEFAULT 6,
   base_price          INTEGER NOT NULL DEFAULT 899,   -- "Custom" (room only) price
-  extra_person_price  INTEGER NOT NULL DEFAULT 150,
+  extra_person_price  INTEGER NOT NULL DEFAULT 149,
   image_url           TEXT NOT NULL DEFAULT '',
   images              JSONB NOT NULL DEFAULT '[]',
   video_url           TEXT NOT NULL DEFAULT '',
@@ -382,5 +382,11 @@ CREATE INDEX IF NOT EXISTS wa_provider_idx          ON whatsapp_messages (provid
 -- Live content lists (home page, booking page).
 CREATE INDEX IF NOT EXISTS promos_live_idx          ON promos (sort_order, id DESC) WHERE is_active;
 CREATE INDEX IF NOT EXISTS occasions_live_idx       ON occasions (sort_order, id) WHERE is_active;
+-- Short slots (Dec 2026): short_slot_discount is the ₹ off packages for a slot of up to 1 hour; this is for up to 1½ hours.
+-- No discount for slots starting at 9 PM or later. The amount given is kept on the booking so later edits keep it.
+ALTER TABLE theatres ADD COLUMN IF NOT EXISTS short_slot_discount_90 INTEGER NOT NULL DEFAULT 300;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS short_discount INTEGER;
+-- Add-on price per branch: {"<branch id>": {"price": 349, "tiers": {"2": 649}}}. Missing = the normal price.
+ALTER TABLE addons ADD COLUMN IF NOT EXISTS branch_prices JSONB NOT NULL DEFAULT '{}';
 -- Store file bytes uncompressed so a video can be streamed in byte ranges without reading the whole file.
 ALTER TABLE files ALTER COLUMN data SET STORAGE EXTERNAL;

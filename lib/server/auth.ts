@@ -27,7 +27,27 @@ export function signSession(s: Session): string {
   return jwt.sign(s, secret(), { expiresIn: '12h' });
 }
 
-/** The signed-in staff member, re-checked against the database on every call. */
+type Row = { name: string; username: string; role: 'admin' | 'staff'; branch_id: number | null; valid_after: number | null };
+const seen = new Map<number, { at: number; row: Row | null }>();
+const SESSION_RECHECK_MS = 10_000;
+
+/** Forget the cached account check (call after changing a user's role, branch, password or active state). */
+export function forgetSession(id?: number) {
+  if (id === undefined) seen.clear(); else seen.delete(id);
+}
+
+async function account(id: number): Promise<Row | null> {
+  const hit = seen.get(id);
+  if (hit && Date.now() - hit.at < SESSION_RECHECK_MS) return hit.row;
+  const row = await one<Row>(
+    `SELECT name, username, role, branch_id, floor(extract(epoch FROM sessions_valid_after))::bigint AS valid_after
+     FROM users WHERE id=$1 AND is_active`, [id]);
+  if (seen.size > 500) seen.clear();
+  seen.set(id, { at: Date.now(), row: row ?? null });
+  return row ?? null;
+}
+
+/** The signed-in staff member, re-checked against the database (at most every 10 s per account and server). */
 export async function getSession(): Promise<Session | null> {
   const token = cookies().get(SESSION_COOKIE)?.value;
   if (!token) return null;
@@ -41,9 +61,7 @@ export async function getSession(): Promise<Session | null> {
   if (!p.id || !p.username || (p.role !== 'admin' && p.role !== 'staff')) return null;
   // A deactivated or deleted account, or one whose password changed after this sign-in, is signed out at once;
   // role and branch always come from the database, so a demotion applies immediately.
-  const u = await one<{ name: string; username: string; role: 'admin' | 'staff'; branch_id: number | null; valid_after: number | null }>(
-    `SELECT name, username, role, branch_id, floor(extract(epoch FROM sessions_valid_after))::bigint AS valid_after
-     FROM users WHERE id=$1 AND is_active`, [p.id]);
+  const u = await account(p.id);
   if (!u || (u.role !== 'admin' && u.role !== 'staff')) return null;
   if (u.valid_after && (p.iat ?? 0) < Number(u.valid_after)) return null;
   return { id: p.id, name: u.name, username: u.username, role: u.role, branch_id: u.branch_id ?? null };

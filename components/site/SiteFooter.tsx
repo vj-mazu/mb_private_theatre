@@ -1,3 +1,4 @@
+import { branchCalls } from '@/lib/contacts';
 import Link from 'next/link';
 import type { Settings } from '@/lib/server/catalog';
 import { Logo } from './Logo';
@@ -33,7 +34,7 @@ export function SiteFooter({ settings, branches }: { settings: Settings; branche
           </ul>
           <h3 className="mt-8 font-sans text-sm font-bold">Contact</h3>
           <ul className="mt-4 space-y-2.5 text-sm text-navy-soft">
-            {b.phone && <li><a className="transition hover:text-brand-700" href={`tel:${b.phone.replace(/\s/g, '')}`}>{b.phone}</a></li>}
+            {branchCalls(branches, b.phone).map((c) => <li key={c.name}><a className="transition hover:text-brand-700" href={c.href}><span className="block font-semibold text-navy">{c.name}</span>{c.phone}</a></li>)}
             {b.email && <li><a className="transition hover:text-brand-700" href={`mailto:${b.email}`}>{b.email}</a></li>}
           </ul>
         </div>

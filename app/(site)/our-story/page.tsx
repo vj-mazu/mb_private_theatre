@@ -1,3 +1,4 @@
+import { branchCalls } from '@/lib/contacts';
 import Image from '@/components/Img';
 import Link from 'next/link';
 import { ArrowRight, Instagram, MapPin, MessageCircle, Phone, Mail, Star } from 'lucide-react';
@@ -15,7 +16,7 @@ export const metadata = {
 const VALUES = [
   ['Completely private', 'Only your group in the room for the whole slot — no strangers, no cameras inside.'],
   ['Decor that wows', 'Neon names, balloon arches, fog entries and cake moments set up before you walk in.'],
-  ['Your movie, your way', 'Log in to your own OTT account — 4K screen and Dolby sound do the rest.'],
+  ['Your movie, your way', 'Log in to your own OTT account — the big screen with a projector and a quality sound system do the rest.'],
   ['Simple, honest pricing', 'Clear packages, a small advance to book, and the balance at the venue.'],
 ];
 
@@ -24,7 +25,7 @@ export default async function OurStoryPage() {
   const { story, stats, business } = settings;
   const wa = business.whatsapp?.replace(/\D/g, '');
   const contacts = [
-    business.phone && { href: `tel:${business.phone.replace(/\s/g, '')}`, label: 'Call us', sub: business.phone, icon: Phone, tone: 'bg-brand-600' },
+    ...branchCalls(branches, business.phone).map((c) => ({ href: c.href, label: `Call ${c.name}`, sub: c.phone, icon: Phone, tone: 'bg-brand-600' })),
     wa && { href: `https://wa.me/${wa}`, label: 'WhatsApp', sub: 'Quick replies', icon: MessageCircle, tone: 'bg-[#25D366]' },
     business.instagram && { href: business.instagram, label: 'Instagram', sub: 'Real setups & reels', icon: Instagram, tone: 'bg-gradient-to-br from-[#F58529] via-[#DD2A7B] to-[#8134AF]' },
     business.email && { href: `mailto:${business.email}`, label: 'Email', sub: business.email, icon: Mail, tone: 'bg-navy' },
@@ -72,7 +73,7 @@ export default async function OurStoryPage() {
           <ol className="relative space-y-12 border-l-2 border-dashed border-brand-200 pl-8">
             {[
               ['The idea', paragraphs[0] || ''],
-              ['The rooms', paragraphs[1] || 'Every room has a big screen, Dolby sound, recliners and a decorated celebration corner.'],
+              ['The rooms', paragraphs[1] || 'Every room features a big screen with a projector, a quality sound system, comfortable sofas, and a beautifully decorated celebration corner. Choose your cake and decorations, and enjoy the entire theatre exclusively for yourself!'],
               ['Today', `${branches.map((b: any) => b.name).join(' and ')} — ${theatres.length} private theatres hosting birthdays, anniversaries, proposals and family movie nights every day.`],
             ].map(([t, d], i) => (
               <Reveal key={t} delay={i * 0.08}>

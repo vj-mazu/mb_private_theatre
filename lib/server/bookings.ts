@@ -7,13 +7,13 @@ import { getSettings } from './catalog';
 import { invalidateContent } from './cache';
 import { reserveTime } from './occupancy';
 import { sendWhatsApp } from './whatsapp';
-import { MAX_EXTRA_HOURS, shortPackagePrice, addonItem, priceTiers, isValidPhone, cakeCharge, kgLabel, normalizeKg, CAKE_MAX_KG, CAKE_MIN_KG, computeQuote, couponDiscount, isSlotExpired, slotLabel, todayIST, type BookingItem } from '../booking-rules';
+import { MAX_EXTRA_HOURS, shortPackagePrice, shortSlotDiscount, addonForBranch, addonItem, priceTiers, isValidPhone, cakeCharge, kgLabel, normalizeKg, CAKE_MAX_KG, CAKE_MIN_KG, computeQuote, couponDiscount, isSlotExpired, slotLabel, todayIST, type BookingItem } from '../booking-rules';
 
 export class BookingError extends Error {
   constructor(message: string, public status = 400) { super(message); }
 }
 
-export type Actor = { kind: 'customer' } | { kind: 'staff'; name: string; role: 'admin' | 'staff'; branch_id: number | null };
+type Actor = { kind: 'customer' } | { kind: 'staff'; name: string; role: 'admin' | 'staff'; branch_id: number | null };
 const actorName = (a: Actor) => (a.kind === 'customer' ? 'customer' : a.name);
 
 const PHONE_MSG = 'Enter a valid 10-digit mobile number';
@@ -27,7 +27,7 @@ export function strictPhone(v: string): string {
 const phone = z.string().transform(strictPhone).refine(isValidPhone, PHONE_MSG);
 const optionalPhone = z.string().optional().default('').transform(strictPhone).refine((v) => v === '' || isValidPhone(v), PHONE_MSG);
 
-export const bookingInput = z.object({
+const bookingInput = z.object({
   branch_id: z.coerce.number().int().positive(),
   theatre_id: z.coerce.number().int().positive(),
   slot_id: z.coerce.number().int().positive(),
@@ -39,7 +39,7 @@ export const bookingInput = z.object({
   special_person_name: z.string().trim().max(80).optional().default(''),
   occasion: z.string().trim().max(60).optional().default(''),
   package_id: z.coerce.number().int().positive().nullable().optional().default(null),
-  guests: z.coerce.number().int().min(1).max(50),
+  guests: z.coerce.number().int().min(1).max(500), // the website also checks the room's maximum
   extra_hours: z.coerce.number().int().min(0).max(MAX_EXTRA_HOURS, `At most ${MAX_EXTRA_HOURS} extra hours`).optional().default(0),
   cake_id: z.coerce.number().int().positive().nullable().optional().default(null),
   cake_kg: z.coerce.number().min(CAKE_MIN_KG, 'Cake must be at least 0.5 kg').max(CAKE_MAX_KG, 'Cake can be at most 5 kg')
@@ -53,7 +53,7 @@ export const bookingInput = z.object({
   payment_method: z.enum(['upi', 'cash', 'card', 'bank']).optional().default('upi'),
   notes: z.string().trim().max(1000).optional().default(''),
 });
-export type BookingInput = z.infer<typeof bookingInput>;
+type BookingInput = z.infer<typeof bookingInput>;
 
 function makeRef(branchSlug: string) {
   const code = branchSlug.split('-').map((p) => p[0]).join('').toUpperCase().slice(0, 3) || 'MB';
@@ -80,8 +80,22 @@ export async function releaseExpiredHolds(ex?: PoolClient) {
   if (counts.size) invalidateContent();
 }
 
-/** `short`: the booking is in a short slot, so packages cost the theatre's short-slot discount less. */
-async function priceBooking(input: BookingInput, actor: Actor, ex: PoolClient, short = false) {
+let lastRelease = 0;
+/**
+ * The same cleanup, at most every 20 s per server. Callers await it alongside their own reads (not after them),
+ * so it adds no extra wait and still finishes before the response (serverless may freeze work left running).
+ * Reads are correct even between runs: availability ignores expired holds and admin counts leave unpaid holds out;
+ * booking creation still runs the full cleanup inside its own transaction.
+ */
+export async function releaseExpiredHoldsSoon(): Promise<void> {
+  const now = Date.now();
+  if (now - lastRelease < 20_000) return;
+  lastRelease = now;
+  try { await releaseExpiredHolds(); } catch (e) { lastRelease = 0; console.error('releaseExpiredHolds failed', e); }
+}
+
+/** `shortDiscount`: ₹ off the package for a short slot (see shortSlotDiscount); the room-only Custom price never changes. */
+async function priceBooking(input: BookingInput, actor: Actor, ex: PoolClient, shortDiscount = 0) {
   const theatre = await one<any>(
     `SELECT t.*, b.slug AS branch_slug, b.name AS branch_name FROM theatres t JOIN branches b ON b.id=t.branch_id
      WHERE t.id=$1 AND t.branch_id=$2`, [input.theatre_id, input.branch_id], ex);
@@ -93,7 +107,8 @@ async function priceBooking(input: BookingInput, actor: Actor, ex: PoolClient, s
 
   const slot = await one<any>('SELECT * FROM slots WHERE id=$1 AND theatre_id=$2', [input.slot_id, input.theatre_id], ex);
   if (!slot) throw new BookingError('Selected time slot is not available');
-  if (input.guests > theatre.max_capacity) throw new BookingError(`${theatre.name} allows up to ${theatre.max_capacity} guests`);
+  // Staff can enter any number of guests (large groups are arranged directly); the website keeps the room's maximum.
+  if (actor.kind === 'customer' && input.guests > theatre.max_capacity) throw new BookingError(`${theatre.name} allows up to ${theatre.max_capacity} guests`);
 
   let packageName = 'Custom';
   let basePrice = theatre.base_price;
@@ -105,7 +120,7 @@ async function priceBooking(input: BookingInput, actor: Actor, ex: PoolClient, s
        WHERE p.id=$1${actor.kind === 'customer' ? ' AND p.is_active' : ''}`, [input.package_id, input.theatre_id], ex);
     if (!pkg) throw new BookingError('Selected package is not available for this theatre');
     packageName = pkg.name;
-    basePrice = shortPackagePrice(pkg.price, short, theatre.short_slot_discount);
+    basePrice = shortPackagePrice(pkg.price, shortDiscount);
     includesCake = pkg.includes_cake;
     packageIncludes = Array.isArray(pkg.includes) ? pkg.includes : [];
   } else {
@@ -125,11 +140,12 @@ async function priceBooking(input: BookingInput, actor: Actor, ex: PoolClient, s
 
   const items: BookingItem[] = [];
   if (input.addons.length) {
-    const addons = await q<any>(`SELECT id, name, price, price_tiers FROM addons WHERE id = ANY($1::int[])${actor.kind === 'customer' ? ' AND is_active' : ''}`, [input.addons.map((a) => a.addon_id)], ex);
+    const addons = await q<any>(`SELECT id, name, price, price_tiers, branch_prices FROM addons WHERE id = ANY($1::int[])${actor.kind === 'customer' ? ' AND is_active' : ''}`, [input.addons.map((a) => a.addon_id)], ex);
     const seen = new Set<number>();
     for (const a of input.addons) {
-      const found = addons.find((x) => x.id === a.addon_id);
-      if (!found) throw new BookingError('One of the selected add-ons is no longer available');
+      const raw = addons.find((x) => x.id === a.addon_id);
+      if (!raw) throw new BookingError('One of the selected add-ons is no longer available');
+      const found = addonForBranch(raw, input.branch_id); // this branch's own price, when set
       if (seen.has(found.id)) continue; // ignore duplicate lines
       seen.add(found.id);
       // Add-ons are always extras on top of the package (what the package includes is listed separately).
@@ -165,7 +181,7 @@ async function priceBooking(input: BookingInput, actor: Actor, ex: PoolClient, s
     guests: input.guests, cakePrice, items, discount, extraHours: input.extra_hours, extraHourPrice: theatre.extra_hour_price,
   });
 
-  return { theatre, slot, packageName, packageIncludes, cake, items, quote, couponCode };
+  return { theatre, slot, packageName, packageIncludes, cake, items, quote, couponCode, shortDiscount };
 }
 
 function assertSlotOpen(date: string, start: string, cutoff: number, actor: Actor) {
@@ -189,7 +205,8 @@ export async function createBooking(raw: unknown, actor: Actor) {
       let p = await priceBooking(input, actor, c);
       const time = await reserveTime(c, input.theatre_id, input.booking_date, input.slot_id, input.extra_hours);
       if (!time.ok) throw new BookingError(time.error, 409);
-      if (time.short) p = await priceBooking(input, actor, c, true);
+      const shortDiscount = shortSlotDiscount(p.theatre, time.start, time.end, time.short);
+      if (shortDiscount) p = await priceBooking(input, actor, c, shortDiscount);
       assertSlotOpen(input.booking_date, time.start, settings.booking.slot_cutoff_minutes, actor);
 
       const isStaff = actor.kind === 'staff';
@@ -213,8 +230,8 @@ export async function createBooking(raw: unknown, actor: Actor) {
             input.notes, actorName(actor), p.cake?.id ?? null], c);
       }
       if (!row) throw new BookingError('Could not generate a booking reference, please retry', 500);
-      await q('UPDATE bookings SET cake_kg=$2, package_includes=$3, extra_hours=$4, extra_hour_amount=$5, slot_start=$6, slot_end=$7, short_slot=$8 WHERE id=$1',
-        [row.id, normalizeKg(input.cake_kg), JSON.stringify(p.packageIncludes), p.quote.extraHours, p.quote.extraHourAmount, time.start, time.end, time.short], c);
+      await q('UPDATE bookings SET cake_kg=$2, package_includes=$3, extra_hours=$4, extra_hour_amount=$5, slot_start=$6, slot_end=$7, short_slot=$8, short_discount=$9 WHERE id=$1',
+        [row.id, normalizeKg(input.cake_kg), JSON.stringify(p.packageIncludes), p.quote.extraHours, p.quote.extraHourAmount, time.start, time.end, time.short, shortDiscount], c);
 
       if (advance > 0) {
         await q('INSERT INTO payments (booking_id, amount, method, note, recorded_by) VALUES ($1,$2,$3,$4,$5)',
@@ -267,7 +284,12 @@ export async function updateBooking(id: number, raw: unknown, actor: Extract<Act
         if (!r.ok) throw new BookingError(r.error, 409);
         time = r;
       }
-      const p = await priceBooking({ ...input, coupon_code: couponChanged ? input.coupon_code : '', discount: couponChanged ? 0 : input.discount }, actor, c, time.short);
+      // Same time: keep the short-slot discount the guest was given. A new time is priced by today's rules.
+      const theatreRates = await one<any>('SELECT short_slot_discount, short_slot_discount_90 FROM theatres WHERE id=$1', [input.theatre_id], c);
+      const shortDiscount = sameTime && before.short_discount !== null && before.short_discount !== undefined
+        ? Number(before.short_discount)
+        : theatreRates ? shortSlotDiscount(theatreRates, time.start, time.end, time.short) : 0;
+      const p = await priceBooking({ ...input, coupon_code: couponChanged ? input.coupon_code : '', discount: couponChanged ? 0 : input.discount }, actor, c, shortDiscount);
       const discount = p.quote.discount;
       const total = p.quote.total;
       const couponCode = couponChanged ? p.couponCode : couponRemoved ? '' : before.coupon_code;
@@ -285,8 +307,8 @@ export async function updateBooking(id: number, raw: unknown, actor: Extract<Act
           input.package_id, p.packageName, p.quote.base, input.guests, p.quote.extraPersons, p.quote.extraPersonAmount,
           p.cake?.label || '', p.quote.cakeAmount, JSON.stringify(p.items), p.quote.itemsAmount,
           couponCode, discount, total, input.source, input.notes, p.cake?.id ?? null], c);
-      await q('UPDATE bookings SET cake_kg=$2, package_includes=$3, extra_hours=$4, extra_hour_amount=$5, slot_start=$6, slot_end=$7, short_slot=$8 WHERE id=$1',
-        [id, normalizeKg(input.cake_kg), JSON.stringify(p.packageIncludes), p.quote.extraHours, p.quote.extraHourAmount, time.start, time.end, time.short], c);
+      await q('UPDATE bookings SET cake_kg=$2, package_includes=$3, extra_hours=$4, extra_hour_amount=$5, slot_start=$6, slot_end=$7, short_slot=$8, short_discount=$9 WHERE id=$1',
+        [id, normalizeKg(input.cake_kg), JSON.stringify(p.packageIncludes), p.quote.extraHours, p.quote.extraHourAmount, time.start, time.end, time.short, shortDiscount], c);
       if (couponChanged && couponCode) {
         const inc = await one('UPDATE coupons SET used_count = used_count + 1 WHERE code=$1 AND (usage_limit IS NULL OR used_count < usage_limit) RETURNING code', [couponCode], c);
         if (!inc) throw new BookingError('This coupon has reached its usage limit', 409);

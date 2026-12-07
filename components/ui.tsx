@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { Loader2, X } from 'lucide-react';
-import { createContext, forwardRef, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, forwardRef, useCallback, useContext, useEffect, useState } from 'react';
 import { clsx } from 'clsx';
 
 export const cn = clsx;
@@ -74,8 +74,8 @@ export function Field({ label, hint, error, children, className, required }: {
 
 export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="inline-flex items-center gap-2 text-sm text-navy">
-      <span className={cn('relative h-6 w-10 rounded-full transition-colors duration-300 ease-smooth', checked ? 'bg-brand-500' : 'bg-line')}>
+    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="inline-flex shrink-0 items-center gap-2 text-sm text-navy">
+      <span className={cn('relative h-6 w-10 shrink-0 rounded-full transition-colors duration-300 ease-smooth', checked ? 'bg-brand-500' : 'bg-line')}>
         <span className={cn('absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-300 ease-smooth', checked ? 'translate-x-[18px]' : 'translate-x-0.5')} />
       </span>
       {label}

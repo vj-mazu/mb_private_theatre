@@ -6,13 +6,13 @@ import { Minus, Plus, Trash2, Check } from 'lucide-react';
 import { Button, Field, Input, Select, Textarea, api, cn, useToast } from '@/components/ui';
 import { CakeWeight } from '@/components/booking/CakeWeight';
 import {
-  PAYMENT_METHODS, SOURCES, addonItem, priceTiers, phoneDigits, isValidPhone, cakeCharge, chargedQty, kgLabel, computeQuote, durationLabel, formatDate, inr, isSlotExpired, shortPackagePrice, slotLabel, todayIST, type BookingItem,
+  PAYMENT_METHODS, SOURCES, addonForBranch, addonItem, priceTiers, phoneDigits, isValidPhone, cakeCharge, chargedQty, kgLabel, computeQuote, durationLabel, formatDate, inr, isSlotExpired, shortPackagePrice, shortSlotDiscount, slotLabel, todayIST, type BookingItem,
 } from '@/lib/booking-rules';
 
 type Catalog = any;
 type Custom = { name: string; price: number | ''; qty: number };
 
-export interface BookingFormValue {
+interface BookingFormValue {
   branch_id: number; theatre_id: number; slot_id: number; booking_date: string;
   customer_name: string; phone: string; whatsapp: string; email: string; special_person_name: string; occasion: string;
   package_id: number | null; guests: number; cake_id: number | null; cake_kg: number; extra_hours?: number; addons: { addon_id: number; qty: number }[];
@@ -20,9 +20,9 @@ export interface BookingFormValue {
   advance: number; payment_method: string; notes: string;
 }
 
-/** `booked`: the booking's stored time when editing (kept while date, room, slot and extra hours stay the same). */
+/** `booked`: the booking's stored time and short-slot discount when editing (kept while date, room, slot and extra hours stay the same). */
 export function BookingForm({ initial, bookingId, amountPaid = 0, booked: bookedTime }: {
-  initial?: BookingFormValue; bookingId?: number; amountPaid?: number; booked?: { start: string; end: string; short: boolean };
+  initial?: BookingFormValue; bookingId?: number; amountPaid?: number; booked?: { start: string; end: string; short: boolean; discount?: number | null };
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -88,13 +88,22 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
     ? { start: bookedTime!.start, end: bookedTime!.end, shifted: false, short: bookedTime!.short } : liveAt(tid, s));
   const chosen = theatre?.slots.find((x: any) => x.id === v.slot_id);
   const short = theatre && chosen ? !!at(theatre.id, chosen).short : false;
-  const pkgPrice = pkg && theatre && theatre.prices[pkg.id] ? shortPackagePrice(theatre.prices[pkg.id].price, short, theatre.short_slot_discount) : undefined;
+  // ₹ off packages for a short slot (1 h / 1½ h before 9 PM). An unchanged booking keeps the amount it was given.
+  const slotDiscount = (t: any, s: any) => {
+    if (sameTime && t.id === initial!.theatre_id && s.id === initial!.slot_id && bookedTime?.discount != null) return Number(bookedTime.discount);
+    const x = at(t.id, s);
+    return shortSlotDiscount(t, x.start, x.end, !!x.short);
+  };
+  const discount = theatre && chosen ? slotDiscount(theatre, chosen) : 0;
+  const pkgPrice = pkg && theatre && theatre.prices[pkg.id] ? shortPackagePrice(theatre.prices[pkg.id].price, discount) : undefined;
+  // Add-ons at this branch's own prices.
+  const addons = useMemo(() => (cat?.addons || []).map((a: any) => addonForBranch(a, v.branch_id)), [cat, v.branch_id]);
   const cake = cat?.cakes.find((c: any) => c.id === v.cake_id);
   const extraPersons = theatre ? Math.max(0, v.guests - theatre.base_capacity) : 0;
 
   const items: BookingItem[] = [
     ...v.addons.flatMap((a) => {
-      const ad = cat?.addons.find((x: any) => x.id === a.addon_id);
+      const ad = addons.find((x: any) => x.id === a.addon_id);
       const line = ad ? addonItem(ad, a.qty) : null;
       return line ? [line] : [];
     }),
@@ -216,7 +225,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
                     active ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-200' : 'border-line bg-white hover:border-brand-300',
                     taken && 'cursor-not-allowed bg-cream-deep text-navy-faint line-through hover:border-line')}>
                   <span className="font-semibold">{isBlocked && at(theatre.id, s).shifted ? slotLabel(s.start_time, s.end_time) : slotLabel(at(theatre.id, s).start, at(theatre.id, s).end)}</span>
-                  {!taken && at(theatre.id, s).short && <span className="block text-xs font-semibold text-amber-600 no-underline">{durationLabel(at(theatre.id, s).start, at(theatre.id, s).end)} short slot · packages {inr(theatre.short_slot_discount)} less</span>}
+                  {!taken && slotDiscount(theatre, s) > 0 && <span className="block text-xs font-semibold text-amber-600 no-underline">{durationLabel(at(theatre.id, s).start, at(theatre.id, s).end)} · packages {inr(slotDiscount(theatre, s))} less</span>}
                   <span className="block text-xs text-navy-soft">{isBlocked ? (at(theatre.id, s).shifted ? 'Not available · previous booking extended' : 'Unavailable') : taken ? 'Booked' : started ? 'Expired' : 'Available'}</span>
                 </button>
               );
@@ -228,7 +237,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
           <div className="grid gap-2 sm:grid-cols-3">
             {[...cat.packages, null].map((p: any) => {
               const listed = p ? theatre?.prices[p.id]?.price : theatre?.base_price;
-              const price = p && listed !== undefined ? shortPackagePrice(listed, short, theatre.short_slot_discount) : listed;
+              const price = p && listed !== undefined ? shortPackagePrice(listed, discount) : listed;
               const active = (p?.id ?? null) === v.package_id;
               return (
                 <button type="button" key={p?.id ?? 'custom'} onClick={() => set('package_id', p?.id ?? null)} disabled={p && price === undefined}
@@ -236,7 +245,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
                     active ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-200' : 'border-line bg-white hover:border-brand-300')}>
                   <span className="flex items-center justify-between text-sm font-semibold">{p ? p.name : 'Custom'}{active && <Check className="h-4 w-4 text-brand-600" />}</span>
                   <span className="block text-xs text-navy-soft">{p ? (p.includes_cake ? 'Cake included' : p.tagline) : 'Room only'}</span>
-                  <span className="mt-1 block font-bold tabular-nums">{price !== undefined ? inr(price) : 'No price'}{p && short && listed !== undefined && <span className="ml-1.5 text-xs font-normal text-navy-faint line-through">{inr(listed)}</span>}</span>
+                  <span className="mt-1 block font-bold tabular-nums">{price !== undefined ? inr(price) : 'No price'}{p && discount > 0 && listed !== undefined && <span className="ml-1.5 text-xs font-normal text-navy-faint line-through">{inr(listed)}</span>}</span>
                 </button>
               );
             })}
@@ -245,9 +254,9 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-cream px-4 py-3">
               <div>
                 <p className="text-sm font-semibold">Extra persons</p>
-                <p className="text-xs text-navy-soft">{theatre.base_capacity} included · {inr(theatre.extra_person_price)} per extra · max {theatre.max_capacity}</p>
+                <p className="text-xs text-navy-soft">{theatre.base_capacity} included · {inr(theatre.extra_person_price)} per extra · no limit for staff (website max {theatre.max_capacity})</p>
               </div>
-              <Stepper value={extraPersons} onChange={(n) => set('guests', theatre.base_capacity + n)} max={theatre.max_capacity - theatre.base_capacity} />
+              <Stepper editable value={extraPersons} onChange={(n) => set('guests', theatre.base_capacity + n)} max={STAFF_MAX_GUESTS - theatre.base_capacity} />
             </div>
           )}
           {theatre && v.slot_id > 0 && (() => {
@@ -294,7 +303,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
             </div>
           )}
           <div className="grid gap-2 sm:grid-cols-2">
-            {cat.addons.map((a: any) => {
+            {addons.map((a: any) => {
               const qty = v.addons.find((x) => x.addon_id === a.id)?.qty || 0;
               const tiers = priceTiers(a);
               return (
@@ -409,12 +418,20 @@ export function TierSelect({ tiers, value, onChange }: { tiers: { qty: number; p
   );
 }
 
-export function Stepper({ value, onChange, max }: { value: number; onChange: (n: number) => void; max: number }) {
+/** Staff may book any group size (e.g. 40 guests); this only stops typos. */
+export const STAFF_MAX_GUESTS = 500;
+
+/** `editable`: the number can also be typed (for large groups). */
+export function Stepper({ value, onChange, max, min = 0, editable = false }: { value: number; onChange: (n: number) => void; max: number; min?: number; editable?: boolean }) {
   return (
     <div className="flex items-center gap-1">
-      <button type="button" onClick={() => onChange(Math.max(0, value - 1))} disabled={value <= 0} aria-label="Decrease"
+      <button type="button" onClick={() => onChange(Math.max(min, value - 1))} disabled={value <= min} aria-label="Decrease"
         className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white transition hover:border-brand-400 disabled:opacity-40"><Minus className="h-3.5 w-3.5" /></button>
-      <span className="w-7 text-center text-sm font-semibold tabular-nums">{value}</span>
+      {editable
+        ? <input aria-label="Number" inputMode="numeric" value={value} onFocus={(e) => e.target.select()}
+            onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, '')) || 0; onChange(Math.min(max, Math.max(min, n))); }}
+            className="h-8 w-12 rounded-lg border border-line bg-white text-center text-sm font-semibold tabular-nums focus:border-brand-400 focus:outline-none" />
+        : <span className="w-7 text-center text-sm font-semibold tabular-nums">{value}</span>}
       <button type="button" onClick={() => onChange(Math.min(max, value + 1))} disabled={value >= max} aria-label="Increase"
         className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white transition hover:border-brand-400 disabled:opacity-40"><Plus className="h-3.5 w-3.5" /></button>
     </div>

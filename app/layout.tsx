@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE),
   title: { default: 'Movie Bash — Private Theatre Celebrations in Bengaluru', template: '%s · Movie Bash' },
   description:
-    'Book a private theatre for birthdays, anniversaries, proposals and movie nights in Electronic City and BTM 1st Stage, Bengaluru. Decor, cake and 4K screen included.',
+    'Book a private theatre for birthdays, anniversaries, proposals and movie nights in Electronic City and BTM 1st Stage, Bengaluru. Decor, cake and a big screen with a projector included.',
   openGraph: {
     type: 'website',
     locale: 'en_IN',

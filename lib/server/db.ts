@@ -25,7 +25,7 @@ function getPool(): Pool {
       ssl: useSsl ? { rejectUnauthorized: false } : false,
       connectionTimeoutMillis: 10_000,
       // Serverless (Vercel) runs many small instances: keep few connections each and use Supabase's pooler URL.
-      max: SERVERLESS ? 3 : 10,
+      max: SERVERLESS ? 6 : 10,
       idleTimeoutMillis: SERVERLESS ? 10_000 : 30_000,
     });
   }

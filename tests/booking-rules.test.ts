@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  addonForBranch,
   addonItem,
+  shortPackagePrice,
+  shortSlotDiscount,
   cakeCharge,
   chargedQty,
   computeQuote,
@@ -79,4 +82,33 @@ test('computeQuote caps extra hours, avoids negative totals, and matches compone
 test('couponDiscount computes flat and percent discounts accurately', () => {
   assert.equal(couponDiscount({ discount_type: 'flat', value: 200 }, 1500), 200);
   assert.equal(couponDiscount({ discount_type: 'percent', value: 15 }, 2000), 300);
+});
+
+test('shortSlotDiscount: by slot length, nothing from 9 PM, nothing for normal slots', () => {
+  const couple = { short_slot_discount: 300, short_slot_discount_90: 200 };
+  const room = { short_slot_discount: 400, short_slot_discount_90: 300 };
+  assert.equal(shortSlotDiscount(couple, '17:00', '18:00', true), 300);
+  assert.equal(shortSlotDiscount(couple, '17:00', '18:30', true), 200);
+  assert.equal(shortSlotDiscount(room, '20:15', '21:15', true), 400);
+  assert.equal(shortSlotDiscount(room, '19:30', '21:00', true), 300);
+  assert.equal(shortSlotDiscount(room, '21:00', '22:00', true), 0, '9:00 PM start: no discount');
+  assert.equal(shortSlotDiscount(room, '23:30', '01:00', true), 0, 'late night 1½ h slot');
+  assert.equal(shortSlotDiscount(room, '00:15', '01:15', true), 0, 'after midnight counts as night');
+  assert.equal(shortSlotDiscount(room, '17:00', '18:00', false), 0, 'not short');
+  assert.equal(shortSlotDiscount({ short_slot_discount: 400 }, '17:00', '18:30', true), 400, 'no 1½ h amount: falls back to the 1 h one');
+  assert.equal(shortPackagePrice(2800, 300), 2500);
+  assert.equal(shortPackagePrice(200, 300), 0);
+});
+
+test('addonForBranch: own price / pack prices at a branch, normal price elsewhere', () => {
+  const fog = { id: 1, name: 'Fog', price: 399, price_tiers: [{ qty: 1, price: 399, label: '1 pot' }, { qty: 2, price: 699, label: '2 pots' }],
+    branch_prices: { 2: { tiers: { 2: 649 } } } };
+  assert.deepEqual(addonItem(addonForBranch(fog, 2), 2), { kind: 'addon', addon_id: 1, name: 'Fog · 2 pots', price: 649, qty: 1, option: 2 });
+  assert.equal(addonItem(addonForBranch(fog, 2), 1)!.price, 399);
+  assert.equal(addonItem(addonForBranch(fog, 1), 2)!.price, 699);
+  const bouquet = { id: 5, name: 'Bouquet', price: 399, branch_prices: { 2: { price: 349 } } };
+  assert.equal(addonForBranch(bouquet, 2).price, 349);
+  assert.equal(addonForBranch(bouquet, 1).price, 399);
+  assert.equal(addonForBranch({ ...bouquet, branch_prices: { 2: { price: '' } } }, 2).price, 399, 'blank = normal price');
+  assert.equal(addonForBranch({ id: 9, name: 'X', price: 10 }, 2).price, 10);
 });

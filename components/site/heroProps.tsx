@@ -4,7 +4,7 @@ import { useId, type ReactNode } from 'react';
 
 /** Hand-drawn celebration props for the hero (cake, popcorn, poppers, balloons…), drawn in the site palette. */
 
-export type PropKind = 'cake' | 'popcorn' | 'popper' | 'balloon' | 'bunch' | 'heart' | 'gift' | 'clapper' | 'glasses' | 'ticket' | 'star' | 'ring' | 'reel';
+type PropKind = 'cake' | 'popcorn' | 'popper' | 'balloon' | 'bunch' | 'heart' | 'gift' | 'clapper' | 'glasses' | 'ticket' | 'star' | 'ring' | 'reel';
 export type Tone = 'sky' | 'gold' | 'cream' | 'navy';
 
 const TONES: Record<Tone, [string, string, string]> = {
