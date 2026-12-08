@@ -51,7 +51,7 @@ function where(f: ListFilters, s: Session) {
 }
 
 const SELECT = `SELECT bk.id, bk.ref, bk.booking_date, bk.slot_label, bk.customer_name, bk.phone, bk.whatsapp, bk.special_person_name,
-  bk.occasion, bk.package_name, bk.guests, bk.extra_persons, bk.extra_hours, bk.cake_name, bk.items, bk.discount, bk.total, bk.amount_paid,
+  bk.occasion, bk.age_number, bk.package_name, bk.guests, bk.extra_persons, bk.extra_hours, bk.cake_name, bk.items, bk.discount, bk.total, bk.amount_paid,
   bk.status, bk.source, bk.payment_screenshot, bk.notes, bk.created_at, bk.created_by, bk.branch_id, bk.theatre_id,
   t.name AS theatre_name, br.name AS branch_name
   FROM bookings bk JOIN theatres t ON t.id=bk.theatre_id JOIN branches br ON br.id=bk.branch_id`;

@@ -8,7 +8,7 @@ import {
 import { StatusBadge } from '@/components/admin/StatusBadge';
 import { CloseBookingModal } from '@/components/admin/CloseBookingModal';
 import { Badge, Button, Field, Input, Modal, Select, Textarea, api, cn, useConfirm, useToast } from '@/components/ui';
-import { PAYMENT_METHODS, SOURCES, chargedQty, formatDate, inr } from '@/lib/booking-rules';
+import { PAYMENT_METHODS, SOURCES, chargedQty, formatDate, formatStamp, inr } from '@/lib/booking-rules';
 
 export default function BookingDetail({ params }: { params: { id: string } }) {
   const toast = useToast();
@@ -53,7 +53,7 @@ export default function BookingDetail({ params }: { params: { id: string } }) {
             {b.is_deleted && <Badge tone="red">Deleted</Badge>}
           </div>
           <p className="mt-1 text-sm text-navy-soft">
-            {formatDate(b.booking_date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · {b.slot_label} · {b.theatre_name}, {b.branch_name}
+            {formatDate(b.booking_date, { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })} · {b.slot_label} · {b.theatre_name}, {b.branch_name}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -73,19 +73,29 @@ export default function BookingDetail({ params }: { params: { id: string } }) {
         <div className="space-y-6 lg:col-span-2">
           <section className="card p-5">
             <h2 className="mb-4 font-sans text-sm font-bold">Guest & celebration</h2>
-            <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+            <div className="flex flex-col-reverse gap-5 sm:flex-row sm:items-start">
+            <dl className="grid min-w-0 flex-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
               <Item label="Special person" value={b.special_person_name || '—'} />
               <Item label="Occasion" value={b.occasion || '—'} />
+              {b.age_number && <Item label="Age / Anniversary number" value={b.age_number} />}
               <Item label="Booked by" value={b.customer_name} />
               <Item label="Phone / WhatsApp" value={`${b.phone}${b.whatsapp && b.whatsapp !== b.phone ? ` · ${b.whatsapp}` : ''}`} />
               <Item label="Package" value={`${b.package_name} · ${b.guests} guests`} />
               {(b.package_includes || []).length > 0 && <Item label={`Included in ${b.package_name}`} value={b.package_includes.join(' · ')} wide />}
               <Item label="Cake" value={b.cake_name || '—'} />
               <Item label="Booking via" value={SOURCES.find((s) => s.value === b.source)?.label || b.source} />
-              <Item label="Created" value={`${new Date(b.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })} · ${b.created_by}`} />
+              <Item label="Created" value={`${formatStamp(b.created_at)} · ${b.created_by}`} />
               {b.notes && <Item label="Notes" value={b.notes} wide />}
               {b.cancel_reason && <Item label="Cancel reason" value={b.cancel_reason} wide />}
             </dl>
+            {b.theatre_image && (
+              <figure className="shrink-0 sm:w-56">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={b.theatre_image} alt={`${b.theatre_name} room`} className="aspect-[4/3] w-full rounded-xl border border-line object-cover" />
+                <figcaption className="mt-1.5 text-center text-xs font-semibold">{b.theatre_name} · {b.branch_name}</figcaption>
+              </figure>
+            )}
+            </div>
           </section>
 
           <section className="card overflow-hidden">
@@ -139,7 +149,7 @@ export default function BookingDetail({ params }: { params: { id: string } }) {
                 <li key={e.id} className="relative text-sm">
                   <span className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-brand-400" />
                   <p className="font-medium capitalize">{e.action.replace(/_/g, ' ').replace('status ', '')}</p>
-                  <p className="text-xs text-navy-soft">{e.actor} · {new Date(e.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}</p>
+                  <p className="text-xs text-navy-soft">{e.actor} · {formatStamp(e.created_at)}</p>
                   {e.details?.from && <p className="text-xs text-navy-soft">{e.details.from} → {e.details.to}</p>}
                 </li>
               ))}
@@ -250,7 +260,7 @@ function WhatsAppModal({ open, onClose, busy, messages, waLink, onSend }: {
             <span className="capitalize">{m.kind.replace('_', ' ')}</span>
             <span className="flex items-center gap-2">
               <Badge tone={m.status === 'sent' ? 'green' : m.status === 'failed' ? 'red' : 'amber'}>{m.status.replace('_', ' ')}</Badge>
-              <span className="text-xs text-navy-faint">{new Date(m.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'short', timeStyle: 'short' })}</span>
+              <span className="text-xs text-navy-faint">{formatStamp(m.created_at)}</span>
             </span>
           </li>
         ))}

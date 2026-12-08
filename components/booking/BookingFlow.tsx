@@ -41,7 +41,7 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
   const [cakeKg, setCakeKg] = useState(0.5);
   const [picked, setPicked] = useState<Record<number, number>>({});
   const [entryId, setEntryId] = useState<number | null>(null); // free car / cart entry
-  const [form, setForm] = useState({ special_person_name: '', customer_name: '', phone: '', email: '', occasion: initial.occasion || '', notes: '' });
+  const [form, setForm] = useState({ special_person_name: '', customer_name: '', phone: '', email: '', occasion: initial.occasion || '', age_number: '', notes: '' });
   // Own wording when the occasion is "Other".
   const [occasionOther, setOccasionOther] = useState('');
   const occasionValue = form.occasion === 'Other' ? occasionOther.trim() : form.occasion;
@@ -113,7 +113,7 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
   }, [booked, now, date]);
 
   // A new room starts at its own included guests (no extra guests carried over from another room).
-  useEffect(() => { if (theatre) setGuests(Math.min(theatre.base_capacity, includedGuests(pkg, theatre))); }, [theatre?.id, pkg?.included_guests]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (theatre) setGuests(Math.min(theatre.base_capacity, includedGuests(pkg, theatre))); }, [theatre?.id, included]); // eslint-disable-line react-hooks/exhaustive-deps
   // A package this room does not sell (other branch's menu) is swapped for the room's first one.
   useEffect(() => { if (pkg && theatre && theatre.prices[pkg.id] === undefined) setPackageId(packages.find((p) => theatre.prices[p.id])?.id ?? null); }, [pkg, theatre, packages]);
 
@@ -195,7 +195,7 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
           branch_id: branchId, theatre_id: theatre.id, slot_id: slot.id, booking_date: date, package_id: packageId,
           guests: guests || included, extra_hours: extraHours, cake_id: cake?.id ?? null, cake_kg: cakeKg, entry_addon_id: entry?.id ?? null, addons: extras.map(([id, qty]) => ({ addon_id: Number(id), qty })),
           customer_name: form.customer_name.trim() || form.special_person_name.trim(), special_person_name: form.special_person_name,
-          phone, whatsapp: phone, email: form.email, occasion: occasionValue, notes: form.notes, coupon_code: coupon?.code || '',
+          phone, whatsapp: phone, email: form.email, occasion: occasionValue, age_number: form.age_number, notes: form.notes, coupon_code: coupon?.code || '',
         },
       });
       router.push(`/ticket/${r.ref}`);
@@ -336,7 +336,7 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
                         meta: `${slot ? durationLabel(at(theatre.id, slot).start, at(theatre.id, slot).end) : '2 hours'}${discount > 0 ? ` · ${inr(discount)} less` : ''} · up to ${includedGuests(p, theatre)} people · extra person ${inr(theatre.extra_person_price)}`,
                       })),
                       ...(customPackage.enabled ? [{ id: null, name: 'Custom', tagline: customPackage.tagline, price: theatre.base_price, original_price: null,
-                        images: rotate(roomPhotos, packages.filter((p) => theatre.prices[p.id]).length), highlight: false, includesCake: false, meta: `Room only · up to ${theatre.base_capacity} people · extra person ${inr(theatre.extra_person_price)}`,
+                        images: rotate(roomPhotos, packages.filter((p) => theatre.prices[p.id]).length), highlight: false, includesCake: false, meta: `Room only · up to ${includedGuests(null, theatre)} people · extra person ${inr(theatre.extra_person_price)}`,
                         includes: customPackage.includes }] : []),
                     ]}
                   />
@@ -489,6 +489,7 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
                         <Input autoFocus maxLength={60} value={occasionOther} onChange={(e) => setOccasionOther(e.target.value)} placeholder="e.g. Retirement party, Graduation, Welcome home" />
                       </Field>
                     )}
+                    <Field label="Age / Anniversary number (optional)" hint="e.g. 25 for a 25th birthday or anniversary"><Input inputMode="numeric" maxLength={20} value={form.age_number} onChange={(e) => setForm({ ...form, age_number: e.target.value })} /></Field>
                     <Field label="Your WhatsApp number" required hint="Ticket and updates are sent here"><Input type="tel" inputMode="numeric" autoComplete="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: phoneDigits(e.target.value) })} placeholder="10-digit mobile number" /></Field>
                     <Field label="Your name"><Input autoComplete="name" value={form.customer_name} onChange={(e) => setForm({ ...form, customer_name: e.target.value })} /></Field>
                     <Field label="Email (optional)" className="sm:col-span-2"><Input type="email" autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>

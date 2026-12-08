@@ -1,3 +1,4 @@
+import { visitNotes } from '@/lib/booking-rules';
 import { notFound } from 'next/navigation';
 import { getTicket } from '@/lib/server/ticket';
 import { getSettings } from '@/lib/server/catalog';
@@ -9,5 +10,5 @@ export const metadata = { title: 'Your booking', robots: { index: false } };
 export default async function TicketPage({ params }: { params: { ref: string } }) {
   const [ticket, settings] = await Promise.all([getTicket(params.ref), getSettings()]);
   if (!ticket) notFound();
-  return <TicketView initial={ticket} payment={settings.payment} whatsapp={settings.business.whatsapp} notes={settings.visit.notes} />;
+  return <TicketView initial={ticket} payment={settings.payment} whatsapp={settings.business.whatsapp} notes={visitNotes(ticket.branch_notes, settings.visit.notes)} />;
 }

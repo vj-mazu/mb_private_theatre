@@ -3,7 +3,7 @@
 import { PageHeader } from '@/components/admin/AdminShell';
 import { CrudManager } from '@/components/admin/CrudManager';
 import { Badge } from '@/components/ui';
-import { formatDate } from '@/lib/booking-rules';
+import { formatDate, formatStamp } from '@/lib/booking-rules';
 
 const STATUS: Record<string, { label: string; tone: 'amber' | 'sky' | 'green' | 'slate' }> = {
   new: { label: 'New', tone: 'amber' },
@@ -24,7 +24,7 @@ export default function EnquiriesPage() {
           <>
             {[r.branch, r.occasion, r.preferred_date && `for ${formatDate(r.preferred_date, { day: 'numeric', month: 'short' })}`].filter(Boolean).join(' · ')}
             {r.message && <span className="mt-1 block whitespace-pre-line text-navy">{r.message}</span>}
-            <span className="mt-1 block text-navy-faint">Received {new Date(r.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}</span>
+            <span className="mt-1 block text-navy-faint">Received {formatStamp(r.created_at)}</span>
           </>
         ),
         rowExtra: (r) => (

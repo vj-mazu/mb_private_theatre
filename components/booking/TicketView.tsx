@@ -122,7 +122,7 @@ function PaymentStep({ ticket: t, payment, onUploaded }: { ticket: Ticket; payme
       <div className="text-center">
         <p className="eyebrow">Step 5 of 5 · Payment</p>
         <h1 className="mt-2 text-3xl sm:text-4xl">Pay {inr(amount)} advance to confirm</h1>
-        <p className="mt-2 text-navy-soft">{t.theatre_name} · {formatDate(t.booking_date, { weekday: 'short', day: 'numeric', month: 'short' })} · {t.slot_label}</p>
+        <p className="mt-2 text-navy-soft">{t.theatre_name} · {formatDate(t.booking_date)} · {t.slot_label}</p>
         {t.hold_expires_at && left !== null && (
           <p className={cn('mx-auto mt-4 flex w-fit items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold', left < 180_000 ? 'bg-red-50 text-red-700' : 'bg-brand-50 text-brand-700')}>
             <Clock className="h-4 w-4" />Slot held for {mm}:{String(ss).padStart(2, '0')}
@@ -235,12 +235,20 @@ function TicketCard({ t, notes, advance }: { t: Ticket; notes: string[]; advance
           </span>
         </header>
 
+        {t.theatre_image && (
+          <figure className="relative">
+            <img src={t.theatre_image} alt={`${t.theatre_name} room`} className="h-48 w-full object-cover sm:h-64 print:h-40" />
+            <figcaption className="absolute bottom-3 left-3 rounded-full bg-cream/95 px-3 py-1 text-xs font-semibold shadow-card">Your room: {t.theatre_name} · {t.branch_name}</figcaption>
+          </figure>
+        )}
+
         <div className="grid gap-6 p-6 sm:grid-cols-[1fr_auto] sm:p-8">
           <div>
             <p className="text-xs uppercase tracking-[0.18em] text-navy-soft">{t.occasion || 'Celebration'} for</p>
             <p className="mt-1 font-display text-3xl">{t.special_person_name || t.customer_name}</p>
             <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 text-sm">
-              <TItem label="Date" value={formatDate(t.booking_date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} />
+              {t.age_number && <TItem label="Age / Anniversary number" value={t.age_number} wide />}
+              <TItem label="Date" value={formatDate(t.booking_date)} />
               <TItem label="Time" value={t.slot_label} />
               <TItem label="Theatre" value={t.theatre_name} />
               <TItem label="Branch" value={t.branch_name} />

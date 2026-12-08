@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Minus, Plus, Trash2, Check } from 'lucide-react';
 import { Button, Field, Input, Select, Textarea, api, cn, useToast } from '@/components/ui';
 import { CakeWeight } from '@/components/booking/CakeWeight';
+import { DateInput } from '@/components/DateInput';
 import {
   PAYMENT_METHODS, SOURCES, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, phoneDigits, isValidPhone, cakeCharge, chargedQty, kgLabel, computeQuote, durationLabel, formatDate, inr, isSlotExpired, shortPackagePrice, shortSlotDiscount, slotLabel, todayIST, type BookingItem,
 } from '@/lib/booking-rules';
@@ -14,7 +15,7 @@ type Custom = { name: string; price: number | ''; qty: number };
 
 interface BookingFormValue {
   branch_id: number; theatre_id: number; slot_id: number; booking_date: string;
-  customer_name: string; phone: string; whatsapp: string; email: string; special_person_name: string; occasion: string;
+  customer_name: string; phone: string; whatsapp: string; email: string; special_person_name: string; occasion: string; age_number?: string;
   package_id: number | null; guests: number; cake_id: number | null; cake_kg: number; extra_hours?: number; addons: { addon_id: number; qty: number }[];
   custom_items: { name: string; price: number; qty: number }[]; coupon_code: string; discount: number; source: string;
   advance: number; payment_method: string; notes: string; entry_addon_id?: number | null;
@@ -39,7 +40,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
 
   const [v, setV] = useState<BookingFormValue>(initial || {
     branch_id: 0, theatre_id: 0, slot_id: 0, booking_date: todayIST(),
-    customer_name: '', phone: '', whatsapp: '', email: '', special_person_name: '', occasion: '',
+    customer_name: '', phone: '', whatsapp: '', email: '', special_person_name: '', occasion: '', age_number: '',
     package_id: null, guests: 0, cake_id: null, cake_kg: 0.5, extra_hours: 0, addons: [], custom_items: [], coupon_code: '', discount: 0,
     source: 'walkin', advance: 0, payment_method: 'upi', notes: '',
   });
@@ -122,6 +123,8 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
   }, [cat, v.branch_id, initial]);
   const cake = cat?.cakes.find((c: any) => c.id === v.cake_id);
   const extraPersons = theatre ? Math.max(0, v.guests - included) : 0;
+  // The price covers its own number of people (BTM): staff enter the real guest count, not just the extras.
+  const countGuests = !!(pkg ? pkg.included_guests || pkg.couple_discount : theatre?.custom_guests);
 
   const choices = entryChoices<any>(pkg, addons);
   const entry = choices.find((a) => a.id === v.entry_addon_id);
@@ -220,6 +223,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
                 <Input autoFocus maxLength={60} value={v.occasion} onChange={(e) => set('occasion', e.target.value)} placeholder="e.g. Retirement party" />
               </Field>
             )}
+            <Field label="Age / Anniversary number (optional)"><Input inputMode="numeric" maxLength={20} value={v.age_number || ''} onChange={(e) => set('age_number', e.target.value)} placeholder="e.g. 25" /></Field>
             <Field label="Booked by (if different)" hint="Leave empty to use special person's name">
               <Input value={v.customer_name} onChange={(e) => set('customer_name', e.target.value)} />
             </Field>
@@ -238,7 +242,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
                 {theatres.map((t: any) => <option key={t.id} value={t.id}>{t.name} ({t.base_capacity}–{t.max_capacity} guests)</option>)}
               </Select>
             </Field>
-            <Field label="Date"><Input type="date" min={bookingId ? undefined : todayIST()} value={v.booking_date} onChange={(e) => setV((x) => ({ ...x, booking_date: e.target.value, slot_id: 0, extra_hours: 0 }))} /></Field>
+            <Field label="Date"><DateInput min={bookingId ? undefined : todayIST()} value={v.booking_date} onChange={(e) => setV((x) => ({ ...x, booking_date: e.target.value, slot_id: 0, extra_hours: 0 }))} /></Field>
           </div>
           <p className="mb-2 mt-4 text-xs font-semibold text-navy-soft">Timings</p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -289,16 +293,16 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
               </div>
             </div>
           )}
-          {theatre && !!(pkg?.included_guests || pkg?.couple_discount) && (
+          {theatre && countGuests && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-cream px-4 py-3">
               <div>
                 <p className="text-sm font-semibold">Guests</p>
-                <p className="text-xs text-navy-soft">{included} included · {inr(theatre.extra_person_price)} per extra{pkg.couple_discount ? ` · ${inr(pkg.couple_discount)} off for 2 guests` : ''} · website max {theatre.max_capacity}</p>
+                <p className="text-xs text-navy-soft">{included} included · {inr(theatre.extra_person_price)} per extra{pkg?.couple_discount ? ` · ${inr(pkg.couple_discount)} off for 2 guests` : ''} · website max {theatre.max_capacity}</p>
               </div>
               <Stepper editable min={1} value={v.guests} onChange={(n) => set('guests', Math.max(1, n))} max={STAFF_MAX_GUESTS} />
             </div>
           )}
-          {theatre && !(pkg?.included_guests || pkg?.couple_discount) && (
+          {theatre && !countGuests && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-cream px-4 py-3">
               <div>
                 <p className="text-sm font-semibold">Extra persons</p>

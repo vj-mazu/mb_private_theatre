@@ -29,6 +29,7 @@ export const GET = route(async (req: Request) => {
     { header: 'Booked by', key: 'name', width: 20 },
     { header: 'WhatsApp', key: 'phone', width: 14 },
     { header: 'Occasion', key: 'occasion', width: 16 },
+    { header: 'Age / Anniv. no.', key: 'age', width: 10 },
     { header: 'Package', key: 'package', width: 12 },
     { header: 'Guests', key: 'guests', width: 8 },
     { header: 'Extra persons', key: 'extra', width: 9 },
@@ -49,7 +50,7 @@ export const GET = route(async (req: Request) => {
     const items = (r.items || []).map((i: any) => `${i.name} ×${i.qty}${chargedQty(i) < i.qty ? ` (${i.qty - chargedQty(i)} incl.)` : ''}`).join(', ');
     const row = ws.addRow({
       ref: r.ref, date: new Date(`${r.booking_date}T00:00:00`), time: r.slot_label, branch: r.branch_name, theatre: r.theatre_name,
-      special: r.special_person_name, name: r.customer_name, phone: r.whatsapp || r.phone, occasion: r.occasion, package: r.package_name,
+      special: r.special_person_name, name: r.customer_name, phone: r.whatsapp || r.phone, occasion: r.occasion, age: r.age_number, package: r.package_name,
       guests: r.guests, extra: r.extra_persons, xh: r.extra_hours, cake: r.cake_name, items, discount: r.discount, total: r.total, paid: r.amount_paid,
       balance: r.total - r.amount_paid, status: STATUS_META[r.status]?.label || r.status,
       source: SOURCES.find((x) => x.value === r.source)?.label || r.source, notes: r.notes,
@@ -71,8 +72,8 @@ export const GET = route(async (req: Request) => {
   // Number formats & alignment
   const money = '"₹"#,##0';
   for (const key of ['discount', 'total', 'paid', 'balance']) ws.getColumn(key).numFmt = money;
-  ws.getColumn('date').numFmt = 'dd-mmm-yyyy';
-  ws.getColumn('created').numFmt = 'dd-mmm-yyyy hh:mm';
+  ws.getColumn('date').numFmt = 'dd/mm/yyyy';
+  ws.getColumn('created').numFmt = 'dd/mm/yyyy hh:mm';
   for (const key of ['guests', 'extra', 'xh', 'status', 'date']) ws.getColumn(key).alignment = { horizontal: 'center', vertical: 'top' };
   for (const key of ['items', 'notes', 'cake']) ws.getColumn(key).alignment = { wrapText: true, vertical: 'top' };
   ws.eachRow((row, n) => {

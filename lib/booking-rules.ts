@@ -121,8 +121,19 @@ export function isSlotExpired(date: string, start: string, cutoffMinutes: number
   return now > slotStartMs(date, start) + cutoffMinutes * 60_000;
 }
 
-export function formatDate(date: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }): string {
+/** By default "Thu, 10/12/2026": full dates are always day / month / year. */
+export function formatDate(date: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }): string {
   return new Date(`${date}T12:00:00+05:30`).toLocaleDateString('en-IN', { timeZone: IST, ...opts });
+}
+
+/** A saved moment as "10/12/2026, 3:45 pm" (India time). */
+export const formatStamp = (value: string | number | Date) =>
+  new Date(value).toLocaleString('en-IN', { timeZone: IST, day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+/** A branch's own "Good to know" lines, or the website-wide list when it has none. */
+export function visitNotes(branchNotes: unknown, general: string[]): string[] {
+  const own = Array.isArray(branchNotes) ? branchNotes.map((n) => String(n).trim()).filter(Boolean) : [];
+  return own.length ? own : general;
 }
 
 /**
@@ -162,8 +173,9 @@ export function entryChoices<T extends { name: string }>(pkg: { includes?: unkno
 export const entryItem = (a: { id: number; name: string; price: number }): BookingItem =>
   ({ kind: 'addon', addon_id: a.id, name: a.name, price: a.price, qty: 1, included: 1, entry: true });
 
-/** People a package price covers: its own number when set (BTM), else the room's. Custom uses the room's. */
-export const includedGuests = (pkg: { included_guests?: number | null } | null | undefined, theatre: { base_capacity: number }) => pkg?.included_guests || theatre.base_capacity;
+/** People the price covers: the package's own number, or for Custom (no package) the room's Custom number; else the room's. */
+export const includedGuests = (pkg: { included_guests?: number | null } | null | undefined, theatre: { base_capacity: number; custom_guests?: number | null }) =>
+  (pkg ? pkg.included_guests : theatre.custom_guests) || theatre.base_capacity;
 /** Package price after the couple discount (exactly 2 guests). */
 export const packageBase = (price: number, pkg: { couple_discount?: number } | null | undefined, guests: number) => Math.max(0, price - (guests === 2 ? pkg?.couple_discount || 0 : 0));
 /** A cake without a branch is offered everywhere. */

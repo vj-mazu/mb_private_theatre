@@ -1,5 +1,6 @@
 'use client';
 
+import { DateInput } from '@/components/DateInput';
 import Link from 'next/link';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -99,9 +100,9 @@ function Bookings() {
         </div>
         {when === 'range' && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <Input type="date" className="w-auto" value={sp.get('from') || ''} onChange={(e) => setParam('from', e.target.value)} />
+            <DateInput className="w-auto" value={sp.get('from') || ''} onChange={(e) => setParam('from', e.target.value)} />
             <span className="text-navy-soft">to</span>
-            <Input type="date" className="w-auto" value={sp.get('to') || ''} onChange={(e) => setParam('to', e.target.value)} />
+            <DateInput className="w-auto" value={sp.get('to') || ''} onChange={(e) => setParam('to', e.target.value)} />
           </div>
         )}
       </div>

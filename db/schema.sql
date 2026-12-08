@@ -397,3 +397,10 @@ ALTER TABLE packages ADD COLUMN IF NOT EXISTS couple_discount INTEGER NOT NULL D
 ALTER TABLE package_prices ADD COLUMN IF NOT EXISTS hidden BOOLEAN NOT NULL DEFAULT false; -- no longer sold; kept so old bookings can still be edited
 ALTER TABLE cakes ADD COLUMN IF NOT EXISTS branch_id INTEGER;                              -- NULL / 0 = every branch
 ALTER TABLE addons ADD COLUMN IF NOT EXISTS branch_id INTEGER;  -- NULL/0 = every branch
+
+-- People the room-only (Custom) price covers; NULL = the room's own "Guests included".
+ALTER TABLE theatres ADD COLUMN IF NOT EXISTS custom_guests INTEGER;
+-- This branch's own "Good to know" lines (ticket + WhatsApp); empty = the website-wide list.
+ALTER TABLE branches ADD COLUMN IF NOT EXISTS visit_notes JSONB NOT NULL DEFAULT '[]';
+-- Optional age or anniversary number of the special person, e.g. "25".
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS age_number TEXT NOT NULL DEFAULT '';

@@ -38,6 +38,7 @@ const bookingInput = z.object({
   email: z.string().trim().max(120).optional().default(''),
   special_person_name: z.string().trim().max(80).optional().default(''),
   occasion: z.string().trim().max(60).optional().default(''),
+  age_number: z.string().trim().max(20, 'Age / anniversary number is too long').optional().default(''),
   package_id: z.coerce.number().int().positive().nullable().optional().default(null),
   guests: z.coerce.number().int().min(1).max(500), // the website also checks the room's maximum
   extra_hours: z.coerce.number().int().min(0).max(MAX_EXTRA_HOURS, `At most ${MAX_EXTRA_HOURS} extra hours`).optional().default(0),
@@ -115,7 +116,7 @@ async function priceBooking(input: BookingInput, actor: Actor, ex: PoolClient, s
   let basePrice = theatre.base_price;
   let includesCake = false;
   let packageIncludes: string[] = [];
-  let included = theatre.base_capacity;
+  let included = includedGuests(null, theatre);
   if (input.package_id) {
     const pkg = await one<any>(
       `SELECT p.name, p.includes, p.includes_cake, p.included_guests, p.couple_discount, pp.price FROM packages p JOIN package_prices pp ON pp.package_id=p.id AND pp.theatre_id=$2
@@ -244,8 +245,8 @@ export async function createBooking(raw: unknown, actor: Actor) {
             input.notes, actorName(actor), p.cake?.id ?? null], c);
       }
       if (!row) throw new BookingError('Could not generate a booking reference, please retry', 500);
-      await q('UPDATE bookings SET cake_kg=$2, package_includes=$3, extra_hours=$4, extra_hour_amount=$5, slot_start=$6, slot_end=$7, short_slot=$8, short_discount=$9 WHERE id=$1',
-        [row.id, normalizeKg(input.cake_kg), JSON.stringify(p.packageIncludes), p.quote.extraHours, p.quote.extraHourAmount, time.start, time.end, time.short, shortDiscount], c);
+      await q('UPDATE bookings SET cake_kg=$2, package_includes=$3, extra_hours=$4, extra_hour_amount=$5, slot_start=$6, slot_end=$7, short_slot=$8, short_discount=$9, age_number=$10 WHERE id=$1',
+        [row.id, normalizeKg(input.cake_kg), JSON.stringify(p.packageIncludes), p.quote.extraHours, p.quote.extraHourAmount, time.start, time.end, time.short, shortDiscount, input.age_number], c);
 
       if (advance > 0) {
         await q('INSERT INTO payments (booking_id, amount, method, note, recorded_by) VALUES ($1,$2,$3,$4,$5)',
@@ -321,8 +322,8 @@ export async function updateBooking(id: number, raw: unknown, actor: Extract<Act
           input.package_id, p.packageName, p.quote.base, input.guests, p.quote.extraPersons, p.quote.extraPersonAmount,
           p.cake?.label || '', p.quote.cakeAmount, JSON.stringify(p.items), p.quote.itemsAmount,
           couponCode, discount, total, input.source, input.notes, p.cake?.id ?? null], c);
-      await q('UPDATE bookings SET cake_kg=$2, package_includes=$3, extra_hours=$4, extra_hour_amount=$5, slot_start=$6, slot_end=$7, short_slot=$8, short_discount=$9 WHERE id=$1',
-        [id, normalizeKg(input.cake_kg), JSON.stringify(p.packageIncludes), p.quote.extraHours, p.quote.extraHourAmount, time.start, time.end, time.short, shortDiscount], c);
+      await q('UPDATE bookings SET cake_kg=$2, package_includes=$3, extra_hours=$4, extra_hour_amount=$5, slot_start=$6, slot_end=$7, short_slot=$8, short_discount=$9, age_number=$10 WHERE id=$1',
+        [id, normalizeKg(input.cake_kg), JSON.stringify(p.packageIncludes), p.quote.extraHours, p.quote.extraHourAmount, time.start, time.end, time.short, shortDiscount, input.age_number], c);
       if (couponChanged && couponCode) {
         const inc = await one('UPDATE coupons SET used_count = used_count + 1 WHERE code=$1 AND (usage_limit IS NULL OR used_count < usage_limit) RETURNING code', [couponCode], c);
         if (!inc) throw new BookingError('This coupon has reached its usage limit', 409);
@@ -352,7 +353,7 @@ export async function updateBooking(id: number, raw: unknown, actor: Extract<Act
 export async function getBooking(where: { id?: number; ref?: string }) {
   const row = await one<any>(
     `SELECT bk.*, t.name AS theatre_name, t.image_url AS theatre_image, br.name AS branch_name, br.address AS branch_address,
-            br.map_url, br.phone AS branch_phone,
+            br.map_url, br.phone AS branch_phone, br.visit_notes AS branch_notes,
             (SELECT method FROM payments WHERE booking_id = bk.id ORDER BY created_at DESC LIMIT 1) AS payment_method
      FROM bookings bk JOIN theatres t ON t.id=bk.theatre_id JOIN branches br ON br.id=bk.branch_id
      WHERE ${where.id ? 'bk.id=$1' : 'bk.ref=$1'}`, [where.id ?? where.ref]);
@@ -370,7 +371,7 @@ export function bookingToInput(b: any): BookingInput {
   return {
     branch_id: b.branch_id, theatre_id: b.theatre_id, slot_id: b.slot_id, booking_date: b.booking_date,
     customer_name: b.customer_name, phone: b.phone, whatsapp: b.whatsapp, email: b.email,
-    special_person_name: b.special_person_name, occasion: b.occasion, package_id: b.package_id, guests: b.guests,
+    special_person_name: b.special_person_name, occasion: b.occasion, age_number: b.age_number || '', package_id: b.package_id, guests: b.guests,
     cake_id: b.cake_id, cake_kg: Number(b.cake_kg) || 0.5, coupon_code: b.coupon_code, discount: b.discount, source: b.source, notes: b.notes,
     advance: 0, payment_method: 'upi', extra_hours: Number(b.extra_hours) || 0,
     entry_addon_id: items.find((i) => i.entry)?.addon_id ?? null,

@@ -29,7 +29,7 @@ export default function CatalogPage() {
   const configs: Record<string, CrudConfig> = {
     Branches: {
       entity: 'branches', noun: 'Branch', layout: 'grid',
-      defaults: { name: '', slug: '', address: '', phone: '', map_url: '', image_url: '', sort_order: 0, is_active: true },
+      defaults: { name: '', slug: '', address: '', phone: '', map_url: '', image_url: '', visit_notes: [], sort_order: 0, is_active: true },
       title: (r) => r.name, subtitle: (r) => r.address, image: (r) => r.image_url,
       fields: [
         { key: 'name', label: 'Branch name', type: 'text', required: true, half: true },
@@ -39,11 +39,12 @@ export default function CatalogPage() {
         { key: 'map_url', label: 'Google Maps link', type: 'text', half: true },
         { key: 'sort_order', label: 'Display order', type: 'number', half: true },
         { key: 'image_url', label: 'Photo', type: 'image' },
+        { key: 'visit_notes', label: '"Good to know" lines for this branch', type: 'list', hint: 'Shown on the ticket and WhatsApp. Leave empty to use the website-wide list (Settings).' },
       ],
     },
     Theatres: {
       entity: 'theatres', noun: 'Theatre', layout: 'grid',
-      defaults: { branch_id: branches[0]?.id, name: '', description: '', base_capacity: 2, max_capacity: 6, base_price: 1499, extra_person_price: 149, extra_hour_price: 400, short_slot_discount: 400, short_slot_discount_90: 300, image_url: '', images: [], video_url: '', sort_order: 0, is_active: true },
+      defaults: { branch_id: branches[0]?.id, name: '', description: '', base_capacity: 2, max_capacity: 6, custom_guests: '', base_price: 1499, extra_person_price: 149, extra_hour_price: 400, short_slot_discount: 400, short_slot_discount_90: 300, image_url: '', images: [], video_url: '', sort_order: 0, is_active: true },
       title: (r) => r.name, image: (r) => r.image_url,
       subtitle: (r) => <>{branchName(r.branch_id)} · {r.base_capacity}–{r.max_capacity} guests · Custom {inr(r.base_price)}</>,
       fields: [
@@ -53,6 +54,7 @@ export default function CatalogPage() {
         { key: 'base_capacity', label: 'Guests included', type: 'number', half: true },
         { key: 'max_capacity', label: 'Maximum guests', type: 'number', half: true },
         { key: 'base_price', label: 'Custom (room only) price ₹', type: 'number', half: true },
+        { key: 'custom_guests', label: 'Custom price covers (people)', type: 'number', hint: 'Empty = same as Guests included', half: true },
         { key: 'extra_person_price', label: 'Extra person price ₹', type: 'number', half: true },
         { key: 'extra_hour_price', label: 'Extra hour price ₹', type: 'number', hint: 'Guests can add up to 2 extra hours if the next slot is free', half: true },
         { key: 'short_slot_discount', label: '1-hour slot: packages ₹ less', type: 'number', hint: 'Couple rooms ₹300, others ₹400. No discount for slots starting at 9 PM or later. Room-only price stays the same.', half: true },

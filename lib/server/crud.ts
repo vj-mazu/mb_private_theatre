@@ -11,9 +11,9 @@ const common = { sort_order: 'int', is_active: 'bool' } as const;
 
 const ENTITIES: Record<string, Entity> = {
   branches: { table: 'branches', order: 'sort_order, id', required: ['name', 'slug'],
-    cols: { name: 'text', slug: 'text', address: 'text', phone: 'text', map_url: 'url', image_url: 'url', story_text: 'text', story_image: 'url', ...common } },
+    cols: { name: 'text', slug: 'text', address: 'text', phone: 'text', map_url: 'url', image_url: 'url', story_text: 'text', story_image: 'url', visit_notes: 'json', ...common } },
   theatres: { table: 'theatres', order: 'branch_id, sort_order, id', required: ['name', 'branch_id'],
-    cols: { branch_id: 'int', name: 'text', description: 'text', base_capacity: 'int', max_capacity: 'int', base_price: 'int',
+    cols: { branch_id: 'int', name: 'text', description: 'text', base_capacity: 'int', max_capacity: 'int', custom_guests: 'int?', base_price: 'int',
       extra_person_price: 'int', extra_hour_price: 'int', short_slot_discount: 'int', short_slot_discount_90: 'int', image_url: 'url', images: 'json', video_url: 'url', ...common } },
   slots: { table: 'slots', order: 'theatre_id, start_time', required: ['theatre_id', 'start_time', 'end_time'],
     cols: { theatre_id: 'int', start_time: 'time', end_time: 'time', ...common } },
@@ -49,7 +49,7 @@ export function entity(name: string): Entity {
   return e;
 }
 
-const NON_NEGATIVE_COLS = new Set(['price', 'base_price', 'extra_person_price', 'extra_hour_price', 'short_slot_discount', 'short_slot_discount_90', 'value', 'min_amount', 'max_discount', 'included_guests', 'couple_discount', 'base_capacity', 'max_capacity', 'usage_limit']); // sort_order may be negative: -1 puts seeded photos first
+const NON_NEGATIVE_COLS = new Set(['price', 'base_price', 'extra_person_price', 'extra_hour_price', 'short_slot_discount', 'short_slot_discount_90', 'value', 'min_amount', 'max_discount', 'included_guests', 'couple_discount', 'base_capacity', 'max_capacity', 'custom_guests', 'usage_limit']); // sort_order may be negative: -1 puts seeded photos first
 
 function coerce(type: ColType, v: unknown, col: string) {
   switch (type) {

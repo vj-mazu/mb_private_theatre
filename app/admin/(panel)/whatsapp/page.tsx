@@ -1,5 +1,6 @@
 'use client';
 
+import { formatStamp } from '@/lib/booking-rules';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -45,7 +46,7 @@ export default function WhatsAppLog() {
               {!data && <tr><td colSpan={6} className="p-3"><div className="skeleton h-5" /></td></tr>}
               {data?.rows?.map((m: any) => (
                 <tr key={m.id} className="align-top">
-                  <td className="whitespace-nowrap px-3 py-2.5 text-navy-soft">{new Date(m.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-navy-soft">{formatStamp(m.created_at)}</td>
                   <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs">+{m.to_phone}</td>
                   <td className="whitespace-nowrap px-3 py-2.5">{m.booking_id ? <Link className="text-brand-700 hover:underline" href={`/admin/bookings/${m.booking_id}`}>{m.ref}</Link> : '—'}<p className="text-xs text-navy-soft">{m.customer_name}</p></td>
                   <td className="px-3 py-2.5 capitalize">{m.kind.replace('_', ' ')}</td>

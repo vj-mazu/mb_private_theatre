@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Plus, Pencil, Trash2, X, Sparkles } from 'lucide-react';
 import { Badge, Button, Empty, Field, Input, Modal, Select, Textarea, Toggle, api, cn, useConfirm, useToast } from '@/components/ui';
 import { ImageUpload, VideoUpload } from '@/components/admin/MediaUpload';
+import { DateInput } from '@/components/DateInput';
 
 type FieldDef =
   | { key: string; label: string; type: 'text' | 'textarea' | 'number' | 'time' | 'date'; hint?: string; required?: boolean; half?: boolean }
@@ -213,6 +214,8 @@ function FieldInput({ field: f, value, onChange }: { field: FieldDef; value: any
       );
     case 'textarea':
       return <Field label={f.label} hint={f.hint} className="sm:col-span-2"><Textarea value={value ?? ''} onChange={(e) => onChange(e.target.value)} /></Field>;
+    case 'date':
+      return <Field label={f.label} hint={f.hint} required={f.required} className={span}><DateInput value={value ?? ''} onChange={(e) => onChange(e.target.value)} /></Field>;
     default:
       return (
         <Field label={f.label} hint={f.hint} required={f.required} className={span}>

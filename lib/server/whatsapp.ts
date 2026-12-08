@@ -1,6 +1,6 @@
 import 'server-only';
 import { q } from './db';
-import { formatDate, inr } from '../booking-rules';
+import { formatDate, inr, visitNotes } from '../booking-rules';
 import { getSettings } from './catalog';
 
 /**
@@ -40,7 +40,7 @@ interface BookingForMessage {
   theatre_name: string; branch_name: string; branch_address?: string; map_url?: string; branch_phone?: string;
   total: number; amount_paid: number; discount?: number; special_person_name?: string; occasion?: string; package_name?: string;
   extra_persons?: number; extra_hours?: number; extra_hour_amount?: number; cake_name?: string; package_includes?: string[]; items?: { kind: string; name: string; price: number; qty: number; included?: number; entry?: boolean }[];
-  source?: string; payment_method?: string; visit_notes?: string[];
+  source?: string; payment_method?: string; visit_notes?: string[]; branch_notes?: unknown; age_number?: string;
 }
 
 const SOURCE_LABEL: Record<string, string> = { website: 'Website', whatsapp: 'WhatsApp', walkin: 'Walk-in', phone: 'Phone call', instagram: 'Instagram', other: 'Other' };
@@ -58,6 +58,7 @@ function bookingSheet(b: BookingForMessage): string {
     `*Special person's name:* ${b.special_person_name || b.customer_name}`,
     `*WhatsApp number:* ${b.whatsapp || b.phone}`,
     `*Occasion:* ${b.occasion || '—'}`,
+    ...(b.age_number ? [`*Age / Anniversary number:* ${b.age_number}`] : []),
     `*Branch:* ${b.branch_name}`,
     `*Private theatre:* ${b.theatre_name}`,
     `*Timings:* ${formatDate(b.booking_date)} · ${b.slot_label}`,
@@ -163,7 +164,7 @@ async function callApi(payload: Record<string, unknown>): Promise<{ ok: boolean;
 export async function sendWhatsApp(opts: { to: string; kind: MessageKind; booking?: BookingForMessage; text?: string }) {
   const to = normalizePhone(opts.to);
   if (opts.booking && !opts.booking.visit_notes && ['confirmation', 'reminder', 'reschedule'].includes(opts.kind)) {
-    opts = { ...opts, booking: { ...opts.booking, visit_notes: (await getSettings().catch(() => null))?.visit.notes ?? [] } };
+    opts = { ...opts, booking: { ...opts.booking, visit_notes: visitNotes(opts.booking.branch_notes, (await getSettings().catch(() => null))?.visit.notes ?? []) } };
   }
   const text = opts.text || (opts.booking ? composeText(opts.kind, opts.booking) : '');
   const template = process.env[`WHATSAPP_TEMPLATE_${opts.kind.toUpperCase()}`];

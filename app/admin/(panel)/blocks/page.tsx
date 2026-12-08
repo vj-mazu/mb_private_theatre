@@ -1,5 +1,6 @@
 'use client';
 
+import { DateInput } from '@/components/DateInput';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Ban, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/admin/AdminShell';
@@ -56,7 +57,7 @@ export default function BlocksPage() {
             {theatres.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </Select>
         </Field>
-        <Field label="Date"><Input type="date" min={todayIST()} value={f.block_date} onChange={(e) => setF((x) => ({ ...x, block_date: e.target.value }))} /></Field>
+        <Field label="Date"><DateInput min={todayIST()} value={f.block_date} onChange={(e) => setF((x) => ({ ...x, block_date: e.target.value }))} /></Field>
         <Field label="Slot">
           <Select value={f.slot_id} onChange={(e) => setF((x) => ({ ...x, slot_id: e.target.value }))}>
             <option value="">Whole day</option>

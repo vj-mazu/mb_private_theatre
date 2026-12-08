@@ -1,5 +1,6 @@
 'use client';
 
+import { DateInput } from '@/components/DateInput';
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2 } from 'lucide-react';
@@ -56,7 +57,7 @@ export function EnquiryForm({ branches, occasions }: { branches: any[]; occasion
                 <option>Other</option>
               </Select>
             </Field>
-            <Field label="Preferred date"><Input type="date" min={todayIST()} value={f.preferred_date} onChange={(e) => setF({ ...f, preferred_date: e.target.value })} /></Field>
+            <Field label="Preferred date"><DateInput min={todayIST()} value={f.preferred_date} onChange={(e) => setF({ ...f, preferred_date: e.target.value })} /></Field>
             <Field label="Email (optional)"><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
             <Field label="Tell us what you're planning" className="sm:col-span-2">
               <Textarea value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} placeholder="Number of guests, theme, surprise ideas…" />

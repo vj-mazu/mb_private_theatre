@@ -425,6 +425,7 @@ async function ensureContent(client) {
      WHERE t.branch_id = b.id AND b.story_image = '' AND t.image_url <> '' AND t.name IN ('Celebration Theater', 'Red Ruby')`));
   // BTM's own menu (owner, Dec 2026). Must run after the steps above that create packages and room photos.
   await once(client, 'btm_menu_dec2026', () => btmMenu(client));
+  await once(client, 'btm_custom_800_dec2026', () => btmCustomAndNote(client));
   // BTM Special's cover (the first BTM room's photo) so its card is not blank in Admin; a photo set there is kept.
   await once(client, 'btm_special_cover', () => client.query(`UPDATE packages SET image_url = COALESCE((SELECT t.image_url FROM theatres t
     JOIN branches b ON b.id=t.branch_id WHERE b.slug='btm-stage-2' AND t.image_url <> '' ORDER BY t.sort_order, t.id LIMIT 1), '')
@@ -435,6 +436,15 @@ async function ensureContent(client) {
 const BTM_CAKES = [['Strawberry', 'strawberry'], ['Blueberry', 'blueberry'], ['Mango', 'mango'], ['White Forest', 'white-forest'],
   ['Chocolate', 'chocolate'], ['Pineapple', 'pineapple'], ['Butterscotch', 'butterscotch'], ['Black Forest', 'black-forest'],
   ['Black Currant', 'black-currant'], ['Red Velvet', 'red-velvet'], ['Vanilla', 'vanilla'], ['Litchi', 'litchi']];
+
+/** Owner (Dec 2026): BTM's room-only price is ₹800 for 4 people in every room, and BTM tickets show one visit note. */
+async function btmCustomAndNote(client) {
+  const { rows: [btm] } = await client.query("SELECT id FROM branches WHERE slug='btm-stage-2'");
+  if (!btm) return;
+  await client.query('UPDATE theatres SET base_price=800, custom_guests=4 WHERE branch_id=$1', [btm.id]);
+  await client.query('UPDATE branches SET visit_notes=$2 WHERE id=$1',
+    [btm.id, JSON.stringify(['Please carry a valid government-issued ID matching the booking name.'])]);
+}
 
 /**
  * BTM 1st Stage sells one package (plus Custom) and has its own 12 cakes; Electronic City keeps its menu.

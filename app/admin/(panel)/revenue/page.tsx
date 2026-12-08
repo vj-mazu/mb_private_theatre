@@ -1,5 +1,6 @@
 'use client';
 
+import { DateInput } from '@/components/DateInput';
 import { useEffect, useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -50,7 +51,7 @@ export default function RevenuePage() {
 
   return (
     <>
-      <PageHeader title="Revenue" subtitle={`${formatDate(from, { day: 'numeric', month: 'short', year: 'numeric' })} – ${formatDate(to, { day: 'numeric', month: 'short', year: 'numeric' })}`}
+      <PageHeader title="Revenue" subtitle={`${formatDate(from, { day: '2-digit', month: '2-digit', year: 'numeric' })} – ${formatDate(to, { day: '2-digit', month: '2-digit', year: 'numeric' })}`}
         actions={<a href={`/api/admin/bookings/export?from=${from}&to=${to}${branch ? `&branch=${branch}` : ''}`}><Button variant="secondary"><Download className="h-4 w-4" />Export Excel</Button></a>} />
 
       <div className="card mb-6 flex flex-wrap items-center gap-2 p-3">
@@ -59,9 +60,9 @@ export default function RevenuePage() {
             className={cn('rounded-lg px-3 py-1.5 text-sm font-medium transition-colors', preset === k ? 'bg-navy text-cream' : 'text-navy-soft hover:bg-cream-deep')}>{k}</button>
         ))}
         <div className="flex items-center gap-2">
-          <Input type="date" className="h-9 w-auto" value={from} onChange={(e) => { setPreset(''); setRange([e.target.value, to]); }} />
+          <DateInput className="h-9 w-auto" value={from} onChange={(e) => { setPreset(''); setRange([e.target.value, to]); }} />
           <span className="text-sm text-navy-soft">to</span>
-          <Input type="date" className="h-9 w-auto" value={to} onChange={(e) => { setPreset(''); setRange([from, e.target.value]); }} />
+          <DateInput className="h-9 w-auto" value={to} onChange={(e) => { setPreset(''); setRange([from, e.target.value]); }} />
         </div>
         <Select className="h-9 w-auto sm:ml-auto" value={branch} onChange={(e) => setBranch(e.target.value)}>
           <option value="">All branches</option>
