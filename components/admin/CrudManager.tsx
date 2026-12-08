@@ -83,17 +83,19 @@ export function CrudManager({ config, onChange }: { config: CrudConfig; onChange
   }
 
   const visible = rows?.filter(config.filter || (() => true));
+  const one = config.noun.toLowerCase();
+  const many = /(ch|sh|s|x)$/.test(one) ? `${one}es` : `${one}s`;
   const grid = config.layout !== 'rows';
 
   return (
     <div>
       <div className="mb-4 flex items-center justify-between">
-        <p className="text-sm text-navy-soft">{visible ? `${visible.length} ${config.noun.toLowerCase()}${visible.length === 1 ? '' : 's'}` : ' '}</p>
+        <p className="text-sm text-navy-soft">{visible ? `${visible.length} ${visible.length === 1 ? one : many}` : ' '}</p>
         {!config.editOnly && <Button size="sm" onClick={() => setDraft({ ...config.defaults })}><Plus className="h-4 w-4" />Add {config.noun.toLowerCase()}</Button>}
       </div>
 
       {!visible && <div className={cn('grid gap-3', grid && 'sm:grid-cols-2 lg:grid-cols-3')}>{[0, 1, 2].map((i) => <div key={i} className="skeleton h-28" />)}</div>}
-      {visible?.length === 0 && <Empty title={`No ${config.noun.toLowerCase()}s yet`} />}
+      {visible?.length === 0 && <Empty title={`No ${many} yet`} />}
 
       <motion.div layout className={cn('grid gap-3', grid ? 'sm:grid-cols-2 lg:grid-cols-3' : '')}>
         <AnimatePresence initial={false}>

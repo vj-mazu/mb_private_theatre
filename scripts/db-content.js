@@ -425,6 +425,10 @@ async function ensureContent(client) {
      WHERE t.branch_id = b.id AND b.story_image = '' AND t.image_url <> '' AND t.name IN ('Celebration Theater', 'Red Ruby')`));
   // BTM's own menu (owner, Dec 2026). Must run after the steps above that create packages and room photos.
   await once(client, 'btm_menu_dec2026', () => btmMenu(client));
+  // BTM Special's cover (the first BTM room's photo) so its card is not blank in Admin; a photo set there is kept.
+  await once(client, 'btm_special_cover', () => client.query(`UPDATE packages SET image_url = COALESCE((SELECT t.image_url FROM theatres t
+    JOIN branches b ON b.id=t.branch_id WHERE b.slug='btm-stage-2' AND t.image_url <> '' ORDER BY t.sort_order, t.id LIMIT 1), '')
+    WHERE name='BTM Special' AND image_url=''`));
   await useVideosWithSound(client); // keep last: earlier steps still refer to the old file names
 }
 
