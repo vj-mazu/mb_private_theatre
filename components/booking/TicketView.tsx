@@ -247,7 +247,8 @@ function TicketCard({ t, notes, advance }: { t: Ticket; notes: string[]; advance
               <TItem label="Package" value={`${t.package_name} · ${t.guests} guests`} />
               <TItem label="Cake" value={t.cake_name || '—'} />
               {t.package_includes.length > 0 && <TItem label={`Included in ${t.package_name}`} value={t.package_includes.join(' · ')} wide />}
-              {t.items.length > 0 && <TItem label="Extra add-ons" value={t.items.map((i) => `${i.name}${i.qty > 1 ? ` × ${i.qty}` : ''}`).join(', ')} wide />}
+              {t.items.some((i: any) => i.entry) && <TItem label="Free entry chosen" value={t.items.filter((i: any) => i.entry).map((i) => i.name).join(', ')} wide />}
+              {t.items.some((i: any) => !i.entry) && <TItem label="Extra add-ons" value={t.items.filter((i: any) => !i.entry).map((i) => `${i.name}${i.qty > 1 ? ` × ${i.qty}` : ''}`).join(', ')} wide />}
               <TItem label="Booked by" value={`${t.customer_name} · ${t.phone_masked}`} wide />
             </dl>
           </div>

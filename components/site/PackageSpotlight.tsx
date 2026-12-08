@@ -31,7 +31,8 @@ export function PackageSpotlight({ branches, theatres, packages, customPackage }
 
   const asItem = (p: any): Item => ({ key: `p${p.id}`, name: p.name, tagline: p.tagline, includes: p.includes, image: p.image_url || list[0]?.image_url, highlight: p.highlight, price: (t: any) => t.prices[p.id] });
   // "Kids Premium" sits under "Premium" as an Adult / Kids switch, not as its own tab.
-  const groups = groupKidsVariants(packages).map(({ main, kids }) => ({ ...asItem(main), kids: kids && asItem(kids) }));
+  // Each branch shows only the packages its rooms sell.
+  const groups = groupKidsVariants(packages.filter((p) => list.some((t) => t.prices[p.id]))).map(({ main, kids }) => ({ ...asItem(main), kids: kids && asItem(kids) }));
   const items: (Item & { kids?: Item })[] = [
     ...groups,
     ...(customPackage.enabled ? [{ key: 'custom', name: 'Custom', tagline: customPackage.tagline, highlight: false,
@@ -85,7 +86,7 @@ export function PackageSpotlight({ branches, theatres, packages, customPackage }
         {branches.length > 1 && (
           <div className="mt-4 inline-flex w-full rounded-full border border-line bg-white p-1">
             {branches.map((b) => (
-              <button key={b.id} onClick={() => setBranch(b.id)}
+              <button key={b.id} onClick={() => { setBranch(b.id); setIndex(0); setKids(false); }}
                 className={cn('flex-1 rounded-full px-3 py-2.5 text-sm font-semibold transition-colors', branch === b.id ? 'bg-navy text-white' : 'text-navy-soft')}>{b.name}</button>
             ))}
           </div>
@@ -128,7 +129,7 @@ export function PackageSpotlight({ branches, theatres, packages, customPackage }
             {branches.length > 1 && (
               <div className="hidden rounded-full border border-line bg-white p-1 md:inline-flex">
                 {branches.map((b) => (
-                  <button key={b.id} onClick={() => setBranch(b.id)}
+                  <button key={b.id} onClick={() => { setBranch(b.id); setIndex(0); setKids(false); }}
                     className={cn('rounded-full px-3.5 py-2 text-xs font-semibold transition-colors', branch === b.id ? 'bg-navy text-white' : 'text-navy-soft hover:text-navy')}>{b.name}</button>
                 ))}
               </div>
@@ -144,13 +145,17 @@ export function PackageSpotlight({ branches, theatres, packages, customPackage }
           <motion.div aria-hidden className="absolute inset-y-0 left-[38%] right-0 rounded-l-[56px]" animate={{ backgroundColor: theme.panel }} transition={{ duration: 0.8 }} />
 
           {/* Giant outlined name, horizontal along the bottom of the panel */}
-          <AnimatePresence mode="wait">
-            <motion.span key={'big' + item.key} aria-hidden
-              className="pointer-events-none absolute bottom-4 left-[40%] max-md:hidden right-3 overflow-hidden whitespace-nowrap text-center font-display text-[3rem] leading-[1.1] text-transparent [-webkit-text-stroke:1.5px_rgba(255,255,255,0.55)] lg:text-[5rem] xl:text-[6.5rem]"
-              initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 30 }} transition={{ duration: 0.6, ease }}>
-              {item.name}
-            </motion.span>
-          </AnimatePresence>
+          {/* Font size follows the panel width and name length, so long names ("Kids Premium") are never cut off */}
+          <div aria-hidden className="pointer-events-none absolute bottom-4 left-[40%] right-20 [container-type:inline-size] max-md:hidden">
+            <AnimatePresence mode="wait">
+              <motion.span key={'big' + item.key}
+                className="block whitespace-nowrap text-center font-display leading-[1.1] text-transparent [-webkit-text-stroke:1.5px_rgba(255,255,255,0.55)]"
+                style={{ fontSize: `min(6.5rem, ${165 / Math.max(item.name.length, 1)}cqw)` }}
+                initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 30 }} transition={{ duration: 0.6, ease }}>
+                {item.name}
+              </motion.span>
+            </AnimatePresence>
+          </div>
 
           {/* Photo with name label on top */}
           <div className="absolute inset-0 flex items-center justify-center pb-12 md:pb-0 md:pl-[6%]" style={{ perspective: 1400 }}>

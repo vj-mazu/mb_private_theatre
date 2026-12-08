@@ -10,7 +10,7 @@ import { BranchTabs } from '@/components/site/BranchTabs';
 import { PackageTicket, type BookPackage } from './PackageTicket';
 import { CakeWeight } from './CakeWeight';
 import { Counter, Summary, TheatrePreview } from './BookingParts';
-import { addDays, addonForBranch, addonItem, priceTiers, isValidPhone, phoneDigits, cakeCharge, computeQuote, durationLabel, formatDate, inr, isSlotExpired, shortPackagePrice, shortSlotDiscount, slotLabel, todayIST } from '@/lib/booking-rules';
+import { addDays, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, isValidPhone, phoneDigits, cakeCharge, computeQuote, durationLabel, formatDate, inr, isSlotExpired, shortPackagePrice, shortSlotDiscount, slotLabel, todayIST } from '@/lib/booking-rules';
 
 const STEPS = ['Slot', 'Package', 'Cake & extras', 'Details'];
 
@@ -40,6 +40,7 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
   const [cakeId, setCakeId] = useState<number | null>(null);
   const [cakeKg, setCakeKg] = useState(0.5);
   const [picked, setPicked] = useState<Record<number, number>>({});
+  const [entryId, setEntryId] = useState<number | null>(null); // free car / cart entry
   const [form, setForm] = useState({ special_person_name: '', customer_name: '', phone: '', email: '', occasion: initial.occasion || '', notes: '' });
   // Own wording when the occasion is "Other".
   const [occasionOther, setOccasionOther] = useState('');
@@ -79,7 +80,7 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
 
   const branchTheatres = theatres.filter((t) => t.branch_id === branchId);
   // Add-ons at the chosen branch's own prices (Admin can set a different price per branch).
-  const addons = useMemo(() => catalog.addons.map((a) => addonForBranch(a, branchId)), [catalog.addons, branchId]);
+  const addons = useMemo(() => catalog.addons.filter((a) => forBranch(a, branchId)).map((a) => addonForBranch(a, branchId)), [catalog.addons, branchId]);
   // ₹ off packages in this slot (1 h / 1½ h short slots before 9 PM; 0 otherwise).
   const slotDiscount = (t: any, s: any) => { const x = at(t.id, s); return shortSlotDiscount(t, x.start, x.end, !!x.short); };
   const theatre = theatres.find((t) => t.id === theatreId);
@@ -90,10 +91,12 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
   // Short slot (squeezed by an earlier booking's extra hours): packages cost the theatre's short-slot discount less.
   const short = theatre && slot ? !!at(theatre.id, slot).short : false;
   const discount = theatre && slot ? slotDiscount(theatre, slot) : 0;
-  const pkgPrice = pkg && theatre && theatre.prices[pkg.id] ? shortPackagePrice(theatre.prices[pkg.id].price, discount) : undefined;
+  const pkgPrice = pkg && theatre && theatre.prices[pkg.id] ? packageBase(shortPackagePrice(theatre.prices[pkg.id].price, discount), pkg, guests) : undefined;
+  const included = theatre ? includedGuests(pkg, theatre) : 0;
+  const branchCakes = cakes.filter((c) => forBranch(c, branchId));
   // Package cards always show the chosen theatre's own photos (each package starts on a different one).
   const rotate = (list: string[], k: number) => (list.length ? [...list.slice(k % list.length), ...list.slice(0, k % list.length)] : list);
-  const cake = cakes.find((c) => c.id === cakeId);
+  const cake = branchCakes.find((c) => c.id === cakeId);
 
   const slotState = (t: any, s: any) =>
     booked.includes(`${t.id}:${s.id}`) ? 'booked' : blocked.includes(`${t.id}:${s.id}`) ? 'blocked'
@@ -110,19 +113,24 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
   }, [booked, now, date]);
 
   // A new room starts at its own included guests (no extra guests carried over from another room).
-  useEffect(() => { if (theatre) setGuests(theatre.base_capacity); }, [theatre?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (pkg && theatre && theatre.prices[pkg.id] === undefined) setPackageId(null); }, [pkg, theatre]);
+  useEffect(() => { if (theatre) setGuests(Math.min(theatre.base_capacity, includedGuests(pkg, theatre))); }, [theatre?.id, pkg?.included_guests]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A package this room does not sell (other branch's menu) is swapped for the room's first one.
+  useEffect(() => { if (pkg && theatre && theatre.prices[pkg.id] === undefined) setPackageId(packages.find((p) => theatre.prices[p.id])?.id ?? null); }, [pkg, theatre, packages]);
 
   const includedQty = (addonId: number): number => (pkg?.included_addons || []).find((x: any) => x.addon_id === addonId)?.qty || 0;
+  const choices = entryChoices(pkg, addons);
+  const entry = choices.find((a) => a.id === entryId);
+  // Paid extras: the free entry cannot be added a second time.
+  const extras = Object.entries(picked).filter(([id, q]) => q > 0 && Number(id) !== entry?.id && addons.some((a) => a.id === Number(id)));
   // Bill lines; a pack-priced add-on (fog pots) is charged at its pack price.
-  const items = Object.entries(picked).filter(([, q]) => q > 0).flatMap(([id, qty]) => {
+  const items = [...(entry ? [entryItem(entry)] : []), ...extras.flatMap(([id, qty]) => {
     const a = addons.find((x) => x.id === Number(id));
     const line = a ? addonItem(a, qty) : null;
     return line ? [line] : [];
-  });
+  })];
   const quote = theatre ? computeQuote({
-    basePrice: pkg ? pkgPrice ?? 0 : theatre.base_price, includesCake: false, baseCapacity: theatre.base_capacity,
-    extraPersonPrice: theatre.extra_person_price, guests: guests || theatre.base_capacity, cakePrice: cakeCharge(cake, cakeKg, !!pkg?.includes_cake), items, discount: coupon?.discount || 0,
+    basePrice: pkg ? pkgPrice ?? 0 : theatre.base_price, includesCake: false, baseCapacity: included,
+    extraPersonPrice: theatre.extra_person_price, guests: guests || included, cakePrice: cakeCharge(cake, cakeKg, !!pkg?.includes_cake), items, discount: coupon?.discount || 0,
     extraHours, extraHourPrice: theatre.extra_hour_price,
   }) : null;
 
@@ -156,11 +164,11 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
   const allowCustom = !!catalog.customPackage?.enabled;
   const canNext = [
     !!(theatre && slot),
-    !!theatre && (pkg ? pkgPrice !== undefined : allowCustom),
-    !pkg?.includes_cake || cakeId !== null,
+    !!theatre && (pkg ? pkgPrice !== undefined && (!choices.length || !!entry) : allowCustom),
+    !pkg?.includes_cake || !!cake,
     form.special_person_name.trim().length > 1 && isValidPhone(form.phone) && (form.occasion !== 'Other' || occasionOther.trim().length > 1),
   ][step];
-  const hints = ['Choose a theatre and time slot', 'Choose a package', 'Choose your cake flavour', form.occasion === 'Other' && occasionOther.trim().length < 2 ? 'Type your occasion' : 'Enter name and WhatsApp number'];
+  const hints = ['Choose a theatre and time slot', choices.length && !entry ? 'Choose car or cart entry' : 'Choose a package', 'Choose your cake flavour', form.occasion === 'Other' && occasionOther.trim().length < 2 ? 'Type your occasion' : 'Enter name and WhatsApp number'];
 
   async function applyCoupon() {
     if (!quote || !couponInput.trim()) return;
@@ -185,7 +193,7 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
         method: 'POST',
         json: {
           branch_id: branchId, theatre_id: theatre.id, slot_id: slot.id, booking_date: date, package_id: packageId,
-          guests: guests || theatre.base_capacity, extra_hours: extraHours, cake_id: cakeId, cake_kg: cakeKg, addons: Object.entries(picked).filter(([, q]) => q > 0).map(([id, qty]) => ({ addon_id: Number(id), qty })),
+          guests: guests || included, extra_hours: extraHours, cake_id: cake?.id ?? null, cake_kg: cakeKg, entry_addon_id: entry?.id ?? null, addons: extras.map(([id, qty]) => ({ addon_id: Number(id), qty })),
           customer_name: form.customer_name.trim() || form.special_person_name.trim(), special_person_name: form.special_person_name,
           phone, whatsapp: phone, email: form.email, occasion: occasionValue, notes: form.notes, coupon_code: coupon?.code || '',
         },
@@ -277,7 +285,7 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
                             <div className="min-w-0 sm:py-1">
                               <h3 className="text-2xl">{t.name}</h3>
                               {t.description && <p className="mt-1 line-clamp-2 text-sm text-navy-soft">{t.description}</p>}
-                              <p className="mt-2 flex items-center gap-1.5 text-sm text-navy-soft"><Users className="h-4 w-4" />{t.base_capacity} included · up to {t.max_capacity} guests</p>
+                              <p className="mt-2 flex items-center gap-1.5 text-sm text-navy-soft"><Users className="h-4 w-4" />{packages.some((p) => t.prices[p.id] && p.included_guests) ? '' : `${t.base_capacity} included · `}up to {t.max_capacity} guests</p>
                               <p className={cn('mt-1 text-sm font-medium', open ? 'text-emerald-700' : 'text-navy-faint')}>{loadingSlots ? 'Checking availability…' : open ? `${open} slot${open > 1 ? 's' : ''} available` : 'Fully booked on this date'}</p>
                             </div>
                           </div>
@@ -316,26 +324,44 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
 
               {step === 1 && theatre && (
                 <div className="space-y-6">
-                  <TheatrePreview theatre={theatre} branch={branches.find((b) => b.id === branchId)?.name} />
+                  <TheatrePreview theatre={theatre} included={included} branch={branches.find((b) => b.id === branchId)?.name} />
                   <PackageTicket
                     theatreName={theatre.name}
                     value={packageId}
                     onChange={setPackageId}
                     items={[
                       ...packages.filter((p) => theatre.prices[p.id]).map((p, k): BookPackage => ({
-                        id: p.id, name: p.name, tagline: p.tagline, includes: p.includes, price: shortPackagePrice(theatre.prices[p.id].price, discount),
+                        id: p.id, name: p.name, tagline: p.tagline, includes: p.includes, price: packageBase(shortPackagePrice(theatre.prices[p.id].price, discount), p, guests),
                         original_price: discount > 0 ? theatre.prices[p.id].price : theatre.prices[p.id].original_price, images: rotate(roomPhotos, k), highlight: p.highlight, includesCake: p.includes_cake,
-                        meta: `${slot ? durationLabel(at(theatre.id, slot).start, at(theatre.id, slot).end) : '2 hours'}${discount > 0 ? ` · ${inr(discount)} less` : ''} · up to ${theatre.base_capacity} people · extra person ${inr(theatre.extra_person_price)}`,
+                        meta: `${slot ? durationLabel(at(theatre.id, slot).start, at(theatre.id, slot).end) : '2 hours'}${discount > 0 ? ` · ${inr(discount)} less` : ''} · up to ${includedGuests(p, theatre)} people · extra person ${inr(theatre.extra_person_price)}`,
                       })),
                       ...(customPackage.enabled ? [{ id: null, name: 'Custom', tagline: customPackage.tagline, price: theatre.base_price, original_price: null,
                         images: rotate(roomPhotos, packages.filter((p) => theatre.prices[p.id]).length), highlight: false, includesCake: false, meta: `Room only · up to ${theatre.base_capacity} people · extra person ${inr(theatre.extra_person_price)}`,
                         includes: customPackage.includes }] : []),
                     ]}
                   />
+                  {choices.length > 0 && (
+                    <div className="rounded-2xl glass glass-glow p-5">
+                      <p className="font-semibold">Choose your entry <span className="font-normal text-emerald-700">· included free</span></p>
+                      <div role="radiogroup" aria-label="Free entry" className="mt-3 grid grid-cols-2 gap-3">
+                        {choices.map((a) => (
+                          <button key={a.id} type="button" role="radio" aria-checked={entry?.id === a.id} onClick={() => setEntryId(a.id)}
+                            className={cn('rounded-2xl bg-cream-card p-1.5 shadow-card ring-2 transition-all', entry?.id === a.id ? 'ring-brand-500' : 'ring-transparent hover:ring-brand-200')}>
+                            <span className="relative block aspect-[4/3] overflow-hidden rounded-xl bg-brand-50">
+                              {a.image_url && <Image src={a.image_url} alt="" fill unoptimized sizes="(min-width: 640px) 320px, 45vw" className="object-cover" />}
+                              {entry?.id === a.id && <span className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-white shadow"><Check className="h-4 w-4" /></span>}
+                            </span>
+                            <span className="block py-2 text-sm font-semibold">{a.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl glass glass-glow p-5">
                     <div>
                       <p className="font-semibold">Number of guests</p>
-                      <p className="text-sm text-navy-soft">{theatre.base_capacity} included · {inr(theatre.extra_person_price)} per extra guest · max {theatre.max_capacity}</p>
+                      <p className="text-sm text-navy-soft">{included} included · {inr(theatre.extra_person_price)} per extra guest · max {theatre.max_capacity}</p>
+                      {!!pkg?.couple_discount && <p className="mt-1 text-sm font-medium text-emerald-700">{guests === 2 ? `Couple discount applied: ${inr(pkg.couple_discount)} off` : `${inr(pkg.couple_discount)} off for couples (2 guests)`}</p>}
                     </div>
                     <Counter value={guests} min={1} max={theatre.max_capacity} onChange={setGuests} />
                   </div>
@@ -372,7 +398,7 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
                           No cake
                         </button>
                       )}
-                      {cakes.map((c) => {
+                      {branchCakes.map((c) => {
                         const active = cakeId === c.id;
                         return (
                           <button key={c.id} onClick={() => setCakeId(c.id)}
@@ -419,7 +445,8 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
                                 </p>
                                 {includedQty(a.id) > 0 && <p className="mt-0.5 inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">{pkg?.name} already includes {tiers.find((t) => t.qty === includedQty(a.id))?.label || includedQty(a.id)}</p>}
                               </div>
-                              {tiers.length === 0 && (qty === 0
+                              {entry?.id === a.id && <span className="shrink-0 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Included</span>}
+                              {tiers.length === 0 && entry?.id !== a.id && (qty === 0
                                 ? <Button size="sm" variant="secondary" onClick={() => setPicked((p) => ({ ...p, [a.id]: 1 }))}>Add</Button>
                                 : <Counter value={qty} min={0} max={10} onChange={(n) => setPicked((p) => ({ ...p, [a.id]: n }))} />)}
                             </div>

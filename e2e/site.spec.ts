@@ -225,8 +225,9 @@ test.describe('booking flow, more', () => {
     for (const room of ['Gold Luxe', 'Purple Royale', 'Red Ruby', 'Green Emerald']) {
       await expect(page.getByRole('heading', { name: room, exact: true })).toBeVisible();
     }
-    await expect(theatreCard(page, 'Gold Luxe').getByText('2 included · up to 4 guests')).toBeVisible();
-    await expect(theatreCard(page, 'Red Ruby').getByText('6 included · up to 12 guests')).toBeVisible();
+    // BTM Special sets its own number of people covered, so BTM cards show only the room maximum.
+    await expect(theatreCard(page, 'Gold Luxe').getByText('up to 4 guests', { exact: true })).toBeVisible();
+    await expect(theatreCard(page, 'Red Ruby').getByText('up to 12 guests', { exact: true })).toBeVisible();
   });
 
   test('guest counter stops at 20 in the Celebration room and the extra-person charge adds up', async ({ page, isMobile }) => {

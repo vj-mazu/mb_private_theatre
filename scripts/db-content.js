@@ -119,7 +119,7 @@ async function updateContentNov2026(client) {
   }
 
   // Extra person: couple ₹99 (family & celebration are ₹149, see below).
-  await client.query('UPDATE theatres SET extra_person_price=99 WHERE base_capacity <= 2 AND extra_person_price IN (149, 150)');
+  await client.query("UPDATE theatres SET extra_person_price=99 WHERE base_capacity <= 2 AND extra_person_price IN (149, 150) AND branch_id NOT IN (SELECT id FROM branches WHERE slug='btm-stage-2')");
 
   // Couple rooms: extra hour ₹400 (was 449).
   await client.query('UPDATE theatres SET extra_hour_price=400 WHERE base_capacity <= 2 AND extra_hour_price=449');
@@ -423,7 +423,53 @@ async function ensureContent(client) {
   await once(client, 'branch_story_room_photos', () => client.query(
     `UPDATE branches b SET story_image = t.image_url FROM theatres t
      WHERE t.branch_id = b.id AND b.story_image = '' AND t.image_url <> '' AND t.name IN ('Celebration Theater', 'Red Ruby')`));
+  // BTM's own menu (owner, Dec 2026). Must run after the steps above that create packages and room photos.
+  await once(client, 'btm_menu_dec2026', () => btmMenu(client));
   await useVideosWithSound(client); // keep last: earlier steps still refer to the old file names
+}
+
+const BTM_CAKES = [['Strawberry', 'strawberry'], ['Blueberry', 'blueberry'], ['Mango', 'mango'], ['White Forest', 'white-forest'],
+  ['Chocolate', 'chocolate'], ['Pineapple', 'pineapple'], ['Butterscotch', 'butterscotch'], ['Black Forest', 'black-forest'],
+  ['Black Currant', 'black-currant'], ['Red Velvet', 'red-velvet'], ['Vanilla', 'vanilla'], ['Litchi', 'litchi']];
+
+/**
+ * BTM 1st Stage sells one package (plus Custom) and has its own 12 cakes; Electronic City keeps its menu.
+ * BTM's earlier package prices are hidden, not deleted, so staff can still edit bookings made on them.
+ */
+async function btmMenu(client) {
+  const { rows: [btm] } = await client.query("SELECT id FROM branches WHERE slug='btm-stage-2'");
+  if (!btm) return;
+
+  const { rows: [ecity] } = await client.query("SELECT id FROM branches WHERE slug='electronic-city'");
+  if (ecity) await client.query('UPDATE cakes SET branch_id=$1 WHERE branch_id IS NULL', [ecity.id]);
+  for (const [i, [name, file]] of BTM_CAKES.entries()) {
+    await client.query(`INSERT INTO cakes (name, image_url, price, sort_order, branch_id)
+      SELECT $1, $2, 499, $3, $4 WHERE NOT EXISTS (SELECT 1 FROM cakes WHERE name=$1 AND branch_id=$4)`, [name, `/images/cakes/btm/${file}.webp`, 100 + i, btm.id]);
+  }
+
+  await client.query('UPDATE package_prices SET hidden=true WHERE theatre_id IN (SELECT id FROM theatres WHERE branch_id=$1)', [btm.id]);
+  let { rows: [pkg] } = await client.query("SELECT id FROM packages WHERE name='BTM Special'");
+  if (!pkg) {
+    const { rows: [fog] } = await client.query("SELECT id FROM addons WHERE name='Fog Entry' ORDER BY id LIMIT 1");
+    ({ rows: [pkg] } = await client.query(`INSERT INTO packages (name, tagline, includes, includes_cake, included_addons, highlight, sort_order, included_guests, couple_discount)
+      VALUES ('BTM Special', 'Pick any room · up to 4 people', $1, true, $2, true, 0, 4, 200) RETURNING id`,
+    [JSON.stringify(['500 g pastry cake (12 flavours)', 'Fog entry – 1 pot', 'Premium room decoration', 'Private movie screening', 'Personalised name board',
+      'Neon light (Happy Birthday / Anniversary)', 'Comfortable sofas', 'Air-conditioned room', '₹200 off for couples (2 guests)']),
+    JSON.stringify(fog ? [{ addon_id: fog.id, qty: 1 }] : [])]));
+  }
+  await client.query(`INSERT INTO package_prices (package_id, theatre_id, price, original_price)
+    SELECT $1, id, 1499, 1899 FROM theatres WHERE branch_id=$2
+    ON CONFLICT (package_id, theatre_id) DO UPDATE SET price=1499, original_price=1899, hidden=false`, [pkg.id, btm.id]);
+  await client.query('UPDATE theatres SET extra_person_price=149 WHERE branch_id=$1', [btm.id]);
+
+  // Purple Royale had no photos. Only filled while still empty, so photos added in Admin are kept.
+  const photos = ['birthday-1', 'birthday-2', 'birthday-3', 'birthday-4', 'bride-1', 'anniversary-1', 'anniversary-2'].map((n) => `/images/btm/purple-royale-${n}.webp`);
+  const filled = await client.query("UPDATE theatres SET image_url=$2, images=$3 WHERE branch_id=$1 AND name='Purple Royale' AND image_url=''", [btm.id, photos[0], JSON.stringify(photos)]);
+  if (filled.rowCount) {
+    for (const url of photos) {
+      await client.query("INSERT INTO gallery (image_url, category, sort_order) SELECT $1, 'BTM 1st Stage', -1 WHERE NOT EXISTS (SELECT 1 FROM gallery WHERE image_url=$1)", [url]);
+    }
+  }
 }
 
 /**

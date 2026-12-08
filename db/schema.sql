@@ -390,3 +390,10 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS short_discount INTEGER;
 ALTER TABLE addons ADD COLUMN IF NOT EXISTS branch_prices JSONB NOT NULL DEFAULT '{}';
 -- Store file bytes uncompressed so a video can be streamed in byte ranges without reading the whole file.
 ALTER TABLE files ALTER COLUMN data SET STORAGE EXTERNAL;
+
+-- Per-branch menus (BTM, Dec 2026)
+ALTER TABLE packages ADD COLUMN IF NOT EXISTS included_guests INTEGER;                     -- people the price covers; NULL = the room's own number
+ALTER TABLE packages ADD COLUMN IF NOT EXISTS couple_discount INTEGER NOT NULL DEFAULT 0;  -- ₹ off when exactly 2 guests
+ALTER TABLE package_prices ADD COLUMN IF NOT EXISTS hidden BOOLEAN NOT NULL DEFAULT false; -- no longer sold; kept so old bookings can still be edited
+ALTER TABLE cakes ADD COLUMN IF NOT EXISTS branch_id INTEGER;                              -- NULL / 0 = every branch
+ALTER TABLE addons ADD COLUMN IF NOT EXISTS branch_id INTEGER;  -- NULL/0 = every branch

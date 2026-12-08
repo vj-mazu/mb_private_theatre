@@ -7,7 +7,7 @@ import { getSettings } from './catalog';
 import { invalidateContent } from './cache';
 import { reserveTime } from './occupancy';
 import { sendWhatsApp } from './whatsapp';
-import { MAX_EXTRA_HOURS, shortPackagePrice, shortSlotDiscount, addonForBranch, addonItem, priceTiers, isValidPhone, cakeCharge, kgLabel, normalizeKg, CAKE_MAX_KG, CAKE_MIN_KG, computeQuote, couponDiscount, isSlotExpired, slotLabel, todayIST, type BookingItem } from '../booking-rules';
+import { MAX_EXTRA_HOURS, shortPackagePrice, shortSlotDiscount, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, isValidPhone, cakeCharge, kgLabel, normalizeKg, CAKE_MAX_KG, CAKE_MIN_KG, computeQuote, couponDiscount, isSlotExpired, slotLabel, todayIST, type BookingItem } from '../booking-rules';
 
 export class BookingError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -45,6 +45,7 @@ const bookingInput = z.object({
   cake_kg: z.coerce.number().min(CAKE_MIN_KG, 'Cake must be at least 0.5 kg').max(CAKE_MAX_KG, 'Cake can be at most 5 kg')
     .refine((v) => Number.isInteger(v * 2), 'Cake weight must be in 0.5 kg steps').optional().default(0.5),
   addons: z.array(z.object({ addon_id: z.coerce.number().int().positive(), qty: z.coerce.number().int().min(1).max(20) })).max(40).optional().default([]),
+  entry_addon_id: z.coerce.number().int().positive().nullable().optional().default(null), // free car / cart entry
   custom_items: z.array(z.object({ name: z.string().trim().min(1).max(80), price: z.coerce.number().int().min(0), qty: z.coerce.number().int().min(1).max(50).default(1) })).max(30).optional().default([]),
   coupon_code: z.string().trim().toUpperCase().max(30).optional().default(''),
   discount: z.coerce.number().int().min(0).optional().default(0), // staff only
@@ -114,13 +115,15 @@ async function priceBooking(input: BookingInput, actor: Actor, ex: PoolClient, s
   let basePrice = theatre.base_price;
   let includesCake = false;
   let packageIncludes: string[] = [];
+  let included = theatre.base_capacity;
   if (input.package_id) {
     const pkg = await one<any>(
-      `SELECT p.name, p.includes, p.includes_cake, pp.price FROM packages p JOIN package_prices pp ON pp.package_id=p.id AND pp.theatre_id=$2
-       WHERE p.id=$1${actor.kind === 'customer' ? ' AND p.is_active' : ''}`, [input.package_id, input.theatre_id], ex);
+      `SELECT p.name, p.includes, p.includes_cake, p.included_guests, p.couple_discount, pp.price FROM packages p JOIN package_prices pp ON pp.package_id=p.id AND pp.theatre_id=$2
+       WHERE p.id=$1${actor.kind === 'customer' ? ' AND p.is_active AND NOT pp.hidden' : ''}`, [input.package_id, input.theatre_id], ex);
     if (!pkg) throw new BookingError('Selected package is not available for this theatre');
     packageName = pkg.name;
-    basePrice = shortPackagePrice(pkg.price, shortDiscount);
+    basePrice = packageBase(shortPackagePrice(pkg.price, shortDiscount), pkg, input.guests);
+    included = includedGuests(pkg, theatre);
     includesCake = pkg.includes_cake;
     packageIncludes = Array.isArray(pkg.includes) ? pkg.includes : [];
   } else {
@@ -131,8 +134,8 @@ async function priceBooking(input: BookingInput, actor: Actor, ex: PoolClient, s
 
   let cake: any = null;
   if (input.cake_id) {
-    cake = await one<any>(`SELECT id, name, price FROM cakes WHERE id=$1${actor.kind === 'customer' ? ' AND is_active' : ''}`, [input.cake_id], ex);
-    if (!cake) throw new BookingError('Selected cake is not available');
+    cake = await one<any>(`SELECT id, name, price, branch_id FROM cakes WHERE id=$1${actor.kind === 'customer' ? ' AND is_active' : ''}`, [input.cake_id], ex);
+    if (!cake || (actor.kind === 'customer' && !forBranch(cake, input.branch_id))) throw new BookingError('Selected cake is not available');
     cake.label = `${cake.name} · ${kgLabel(normalizeKg(input.cake_kg))}`;
   }
   const cakeKg = cake ? normalizeKg(input.cake_kg) : 0.5;
@@ -140,11 +143,11 @@ async function priceBooking(input: BookingInput, actor: Actor, ex: PoolClient, s
 
   const items: BookingItem[] = [];
   if (input.addons.length) {
-    const addons = await q<any>(`SELECT id, name, price, price_tiers, branch_prices FROM addons WHERE id = ANY($1::int[])${actor.kind === 'customer' ? ' AND is_active' : ''}`, [input.addons.map((a) => a.addon_id)], ex);
+    const addons = await q<any>(`SELECT id, name, price, price_tiers, branch_prices, branch_id FROM addons WHERE id = ANY($1::int[])${actor.kind === 'customer' ? ' AND is_active' : ''}`, [input.addons.map((a) => a.addon_id)], ex);
     const seen = new Set<number>();
     for (const a of input.addons) {
       const raw = addons.find((x) => x.id === a.addon_id);
-      if (!raw) throw new BookingError('One of the selected add-ons is no longer available');
+      if (!raw || (actor.kind === 'customer' && !forBranch(raw, input.branch_id))) throw new BookingError('One of the selected add-ons is no longer available');
       const found = addonForBranch(raw, input.branch_id); // this branch's own price, when set
       if (seen.has(found.id)) continue; // ignore duplicate lines
       seen.add(found.id);
@@ -155,12 +158,23 @@ async function priceBooking(input: BookingInput, actor: Actor, ex: PoolClient, s
       items.push(item);
     }
   }
+  if (input.package_id) {
+    const all = await q<any>(`SELECT id, name, price, price_tiers, branch_prices, branch_id FROM addons${actor.kind === 'customer' ? ' WHERE is_active' : ''} ORDER BY is_active DESC, id`, [], ex);
+    // This branch's car / cart. Staff may also keep one a booking already has; the chosen one wins over a same-named one.
+    const here = all.filter((a) => forBranch(a, input.branch_id) || (actor.kind === 'staff' && a.id === input.entry_addon_id))
+      .sort((x, y) => Number(y.id === input.entry_addon_id) - Number(x.id === input.entry_addon_id));
+    const choices = entryChoices({ includes: packageIncludes }, here);
+    const entry = choices.find((a) => a.id === input.entry_addon_id);
+    // Website guests must pick one; staff may leave it (older bookings have no choice stored).
+    if (actor.kind === 'customer' && choices.length && !entry) throw new BookingError('Please choose car or cart entry');
+    if (entry) items.push(entryItem(addonForBranch(entry, input.branch_id)));
+  }
   if (actor.kind === 'staff') {
     for (const c of input.custom_items) items.push({ kind: 'custom', name: c.name, price: c.price, qty: c.qty });
   }
 
   const pre = computeQuote({
-    basePrice, includesCake: false, baseCapacity: theatre.base_capacity, extraPersonPrice: theatre.extra_person_price,
+    basePrice, includesCake: false, baseCapacity: included, extraPersonPrice: theatre.extra_person_price,
     guests: input.guests, cakePrice, items, discount: 0, extraHours: input.extra_hours, extraHourPrice: theatre.extra_hour_price,
   });
 
@@ -177,7 +191,7 @@ async function priceBooking(input: BookingInput, actor: Actor, ex: PoolClient, s
   }
 
   const quote = computeQuote({
-    basePrice, includesCake: false, baseCapacity: theatre.base_capacity, extraPersonPrice: theatre.extra_person_price,
+    basePrice, includesCake: false, baseCapacity: included, extraPersonPrice: theatre.extra_person_price,
     guests: input.guests, cakePrice, items, discount, extraHours: input.extra_hours, extraHourPrice: theatre.extra_hour_price,
   });
 
@@ -359,7 +373,8 @@ export function bookingToInput(b: any): BookingInput {
     special_person_name: b.special_person_name, occasion: b.occasion, package_id: b.package_id, guests: b.guests,
     cake_id: b.cake_id, cake_kg: Number(b.cake_kg) || 0.5, coupon_code: b.coupon_code, discount: b.discount, source: b.source, notes: b.notes,
     advance: 0, payment_method: 'upi', extra_hours: Number(b.extra_hours) || 0,
-    addons: items.filter((i) => i.kind === 'addon' && i.addon_id).map((i) => ({ addon_id: i.addon_id!, qty: i.option ?? i.qty })),
+    entry_addon_id: items.find((i) => i.entry)?.addon_id ?? null,
+    addons: items.filter((i) => i.kind === 'addon' && i.addon_id && !i.entry).map((i) => ({ addon_id: i.addon_id!, qty: i.option ?? i.qty })),
     custom_items: items.filter((i) => i.kind === 'custom').map((i) => ({ name: i.name, price: i.price, qty: i.qty })),
   };
 }

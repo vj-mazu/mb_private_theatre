@@ -46,7 +46,7 @@ export default async function OurStoryPage() {
               {business.instagram && <a href={business.instagram} target="_blank" rel="noreferrer" className="inline-flex h-12 items-center gap-2 rounded-full border border-line bg-white px-6 font-semibold transition hover:border-brand-300"><Instagram className="h-4 w-4 text-[#DD2A7B]" />Instagram</a>}
             </div>
           </Reveal>
-          <StoryCollage images={[story.image, ...branches.map((b: any) => b.image_url), '/images/occasion-farewell.webp'].filter(Boolean).slice(0, 4)} />
+          <StoryCollage images={[story.image, ...branches.map((b: any) => b.image_url), '/images/couple_7.webp'].filter(Boolean).slice(0, 4)} />
         </div>
       </section>
 

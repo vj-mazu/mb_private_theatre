@@ -17,7 +17,7 @@ export function Summary({ theatre, slot, date, pkg, cake, cakeKg, extraHours, it
           {quote.extraPersons > 0 && <Line label={`Extra guests × ${quote.extraPersons}`} value={inr(quote.extraPersonAmount)} />}
           {quote.extraHours > 0 && <Line label={`Extra hours × ${quote.extraHours}`} value={inr(quote.extraHourAmount)} />}
           {cake && <Line label={`${cake.name} cake · ${kgLabel(cakeKg)}`} value={quote.cakeAmount ? inr(quote.cakeAmount) : 'Included'} />}
-          {items.map((i: any) => <Line key={i.name} label={`${i.name}${i.qty > 1 ? ` × ${i.qty}` : ''}`} value={chargedQty(i) ? inr(i.price * chargedQty(i)) : 'Included'} />)}
+          {items.map((i: any) => <Line key={`${i.name}${i.entry ? '-free' : ''}`} label={`${i.name}${i.qty > 1 ? ` × ${i.qty}` : ''}`} value={chargedQty(i) ? inr(i.price * chargedQty(i)) : 'Included'} />)}
           {coupon && <Line label={`Coupon ${coupon.code}`} value={`− ${inr(quote.discount)}`} />}
           <div className="flex justify-between border-t border-dashed border-line pt-3 text-base font-bold"><dt>Total</dt><dd className="tabular-nums">{inr(quote.total)}</dd></div>
           <div className="flex justify-between rounded-lg bg-brand-50 px-3 py-2 text-brand-700"><dt>Advance to pay now</dt><dd className="font-bold tabular-nums">{inr(Math.min(advance, quote.total))}</dd></div>
@@ -43,7 +43,7 @@ export function Counter({ value, min, max, onChange }: { value: number; min: num
 }
 
 /** Walk-through video (or photo) of the chosen theatre, shown while picking a package. */
-export function TheatrePreview({ theatre, branch }: { theatre: any; branch?: string }) {
+export function TheatrePreview({ theatre, branch, included }: { theatre: any; branch?: string; included?: number }) {
   return (
     <div className="overflow-hidden rounded-3xl bg-navy text-cream shadow-lift">
       <div className="grid sm:grid-cols-[1.4fr_1fr]">
@@ -59,7 +59,7 @@ export function TheatrePreview({ theatre, branch }: { theatre: any; branch?: str
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-300">{branch}</p>
           <h2 className="mt-1 text-2xl text-cream">{theatre.name}</h2>
           {theatre.description && <p className="mt-2 text-sm text-cream/70">{theatre.description}</p>}
-          <p className="mt-3 flex items-center gap-1.5 text-sm text-cream/80"><Users className="h-4 w-4 text-brand-300" />{theatre.base_capacity} included · up to {theatre.max_capacity}</p>
+          <p className="mt-3 flex items-center gap-1.5 text-sm text-cream/80"><Users className="h-4 w-4 text-brand-300" />{included ?? theatre.base_capacity} included · up to {theatre.max_capacity}</p>
         </div>
       </div>
     </div>

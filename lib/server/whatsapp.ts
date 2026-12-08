@@ -39,7 +39,7 @@ interface BookingForMessage {
   id: number; ref: string; customer_name: string; phone: string; whatsapp: string; booking_date: string; slot_label: string;
   theatre_name: string; branch_name: string; branch_address?: string; map_url?: string; branch_phone?: string;
   total: number; amount_paid: number; discount?: number; special_person_name?: string; occasion?: string; package_name?: string;
-  extra_persons?: number; extra_hours?: number; extra_hour_amount?: number; cake_name?: string; package_includes?: string[]; items?: { kind: string; name: string; price: number; qty: number; included?: number }[];
+  extra_persons?: number; extra_hours?: number; extra_hour_amount?: number; cake_name?: string; package_includes?: string[]; items?: { kind: string; name: string; price: number; qty: number; included?: number; entry?: boolean }[];
   source?: string; payment_method?: string; visit_notes?: string[];
 }
 
@@ -49,7 +49,8 @@ const METHOD_LABEL: Record<string, string> = { upi: 'UPI', cash: 'Cash', card: '
 /** The booking sheet in the business's standard order (used for confirmation / reschedule / ticket). */
 function bookingSheet(b: BookingForMessage): string {
   const items = b.items || [];
-  const addons = items.filter((i) => i.kind === 'addon').map((i) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''}${i.included ? ' (incl.)' : ''}`).join(', ');
+  const entry = items.find((i) => i.entry)?.name;
+  const addons = items.filter((i) => i.kind === 'addon' && !i.entry).map((i) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''}${i.included ? ' (incl.)' : ''}`).join(', ');
   const custom = items.filter((i) => i.kind === 'custom').map((i) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''} – ${inr(i.price * i.qty)}`).join(', ');
   const lines = [
     `🎟️ *Ticket No:* ${b.ref}`,
@@ -62,6 +63,7 @@ function bookingSheet(b: BookingForMessage): string {
     `*Timings:* ${formatDate(b.booking_date)} · ${b.slot_label}`,
     `*Package or custom:* ${b.package_name || 'Custom'}`,
     ...(b.package_includes?.length ? [`*Package includes:* ${b.package_includes.join(', ')}`] : []),
+    ...(entry ? [`*Free entry chosen:* ${entry}`] : []),
     `*Extra persons:* ${b.extra_persons || 0}`,
     ...(b.extra_hours ? [`*Extra hours:* ${b.extra_hours} (${inr(b.extra_hour_amount || 0)})`] : []),
     `*Cake flavour:* ${b.cake_name || '—'}`,

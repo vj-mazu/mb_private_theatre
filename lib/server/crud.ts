@@ -18,10 +18,10 @@ const ENTITIES: Record<string, Entity> = {
   slots: { table: 'slots', order: 'theatre_id, start_time', required: ['theatre_id', 'start_time', 'end_time'],
     cols: { theatre_id: 'int', start_time: 'time', end_time: 'time', ...common } },
   packages: { table: 'packages', order: 'sort_order, id', required: ['name'],
-    cols: { name: 'text', tagline: 'text', includes: 'json', includes_cake: 'bool', included_addons: 'json', image_url: 'url', highlight: 'bool', ...common } },
-  cakes: { table: 'cakes', order: 'sort_order, id', required: ['name'], cols: { name: 'text', image_url: 'url', price: 'int', ...common } },
+    cols: { name: 'text', tagline: 'text', includes: 'json', includes_cake: 'bool', included_addons: 'json', image_url: 'url', highlight: 'bool', included_guests: 'int?', couple_discount: 'int', ...common } },
+  cakes: { table: 'cakes', order: 'sort_order, id', required: ['name'], cols: { name: 'text', image_url: 'url', price: 'int', branch_id: 'int?', ...common } },
   addons: { table: 'addons', order: 'category, sort_order, id', required: ['name'],
-    cols: { category: 'text', name: 'text', description: 'text', price: 'int', price_tiers: 'json', branch_prices: 'json', image_url: 'url', ...common } },
+    cols: { category: 'text', name: 'text', description: 'text', price: 'int', price_tiers: 'json', branch_prices: 'json', branch_id: 'int?', image_url: 'url', ...common } },
   occasions: { table: 'occasions', order: 'sort_order, id', required: ['name'], cols: { name: 'text', image_url: 'url', ...common } },
   gallery: { table: 'gallery', order: 'sort_order, id DESC', required: ['image_url'],
     cols: { image_url: 'url', caption: 'text', category: 'text', featured: 'bool', ...common } },
@@ -49,7 +49,7 @@ export function entity(name: string): Entity {
   return e;
 }
 
-const NON_NEGATIVE_COLS = new Set(['price', 'base_price', 'extra_person_price', 'extra_hour_price', 'short_slot_discount', 'short_slot_discount_90', 'value', 'min_amount', 'max_discount', 'base_capacity', 'max_capacity', 'usage_limit', 'sort_order']);
+const NON_NEGATIVE_COLS = new Set(['price', 'base_price', 'extra_person_price', 'extra_hour_price', 'short_slot_discount', 'short_slot_discount_90', 'value', 'min_amount', 'max_discount', 'included_guests', 'couple_discount', 'base_capacity', 'max_capacity', 'usage_limit']); // sort_order may be negative: -1 puts seeded photos first
 
 function coerce(type: ColType, v: unknown, col: string) {
   switch (type) {
@@ -132,7 +132,7 @@ export async function list(name: string) {
   const e = entity(name);
   const rows = await q(`SELECT * FROM ${e.table} ORDER BY ${e.order}`);
   if (name === 'packages') {
-    const prices = await q('SELECT * FROM package_prices');
+    const prices = await q('SELECT * FROM package_prices WHERE NOT hidden');
     return rows.map((p: any) => ({ ...p, prices: Object.fromEntries(prices.filter((x: any) => x.package_id === p.id).map((x: any) => [x.theatre_id, { price: x.price, original_price: x.original_price }])) }));
   }
   return rows;
@@ -147,7 +147,7 @@ async function savePrices(packageId: number, prices: unknown, c: any) {
     } else {
       const orig = v?.original_price ? Math.round(Number(v.original_price)) : null;
       await q(`INSERT INTO package_prices (package_id, theatre_id, price, original_price) VALUES ($1,$2,$3,$4)
-               ON CONFLICT (package_id, theatre_id) DO UPDATE SET price=EXCLUDED.price, original_price=EXCLUDED.original_price`,
+               ON CONFLICT (package_id, theatre_id) DO UPDATE SET price=EXCLUDED.price, original_price=EXCLUDED.original_price, hidden=false`,
         [packageId, Number(theatreId), price, orig], c);
     }
   }

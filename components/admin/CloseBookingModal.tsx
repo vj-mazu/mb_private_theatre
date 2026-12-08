@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { Button, Field, Input, Modal, Select, Textarea, api, cn, useToast } from '@/components/ui';
 import { STAFF_MAX_GUESTS, Stepper, TierSelect } from './BookingForm';
-import { PAYMENT_METHODS, addonForBranch, addonItem, cakeCharge, computeQuote, inr, kgLabel, priceTiers, shortPackagePrice, shortSlotDiscount } from '@/lib/booking-rules';
+import { PAYMENT_METHODS, addonForBranch, forBranch, addonItem, cakeCharge, computeQuote, includedGuests, packageBase, inr, kgLabel, priceTiers, shortPackagePrice, shortSlotDiscount } from '@/lib/booking-rules';
 
 type Custom = { name: string; price: number | ''; qty: number };
 
@@ -50,14 +50,17 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
     : booking.short_discount != null ? Number(booking.short_discount)
       : shortSlotDiscount(theatre, booking.slot_start, booking.slot_end, !!booking.short_slot);
   const pkgPrice = (id: number) => (theatre?.prices[id] ? shortPackagePrice(theatre.prices[id].price, slotOff) : undefined);
-  // Add-ons at this branch's own prices.
-  const addons = useMemo(() => (cat?.addons || []).map((a: any) => addonForBranch(a, booking.branch_id)), [cat, booking.branch_id]);
+  // This branch's add-ons at its own prices, plus any the booking already has.
+  const addons = useMemo(() => (cat?.addons || [])
+    .filter((a: any) => forBranch(a, booking.branch_id) || input?.addons.some((x: any) => x.addon_id === a.id))
+    .map((a: any) => addonForBranch(a, booking.branch_id)), [cat, booking.branch_id, input]);
   const pkg = cat?.packages.find((p: any) => p.id === packageId);
   const cake = cat?.cakes.find((c: any) => c.id === input.cake_id);
+  const included = theatre ? includedGuests(pkg, theatre) : 0;
   const options = useMemo(() => theatre
-    ? [...(cat?.packages || []).filter((p: any) => theatre.prices[p.id]).map((p: any) => ({ id: p.id, name: p.name, price: pkgPrice(p.id)! })),
+    ? [...(cat?.packages || []).filter((p: any) => theatre.prices[p.id] && (!theatre.prices[p.id].hidden || p.id === input.package_id)).map((p: any) => ({ id: p.id, name: p.name, price: packageBase(pkgPrice(p.id)!, p, guests) })),
       { id: null, name: 'Custom', price: theatre.base_price }]
-    : [], [cat, theatre, slotOff]); // eslint-disable-line react-hooks/exhaustive-deps
+    : [], [cat, theatre, slotOff, guests]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const items = selected.flatMap((a) => {
     const ad = addons.find((x: any) => x.id === a.addon_id);
@@ -66,8 +69,8 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
   });
   const customItems = customs.filter((c) => c.name.trim() && c.price !== '').map((c) => ({ kind: 'custom' as const, name: c.name, price: Number(c.price), qty: c.qty }));
   const quote = theatre ? computeQuote({
-    basePrice: pkg ? pkgPrice(pkg.id) ?? 0 : theatre.base_price, includesCake: false,
-    baseCapacity: theatre.base_capacity, extraPersonPrice: theatre.extra_person_price, guests,
+    basePrice: pkg ? packageBase(pkgPrice(pkg.id) ?? 0, pkg, guests) : theatre.base_price, includesCake: false,
+    baseCapacity: included, extraPersonPrice: theatre.extra_person_price, guests,
     cakePrice: cakeCharge(cake, input.cake_kg || 0.5, !!pkg?.includes_cake), items: [...items, ...customItems], discount,
     extraHours, extraHourPrice: theatre.extra_hour_price,
   }) : null;
@@ -122,7 +125,7 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
       )}
       {theatre && (
         <div className="mt-3 flex items-center justify-between rounded-xl bg-cream px-3 py-2">
-          <span className="text-sm">Guests <span className="text-xs text-navy-soft">({theatre.base_capacity} included · {inr(theatre.extra_person_price)} per extra)</span></span>
+          <span className="text-sm">Guests <span className="text-xs text-navy-soft">({included} included · {inr(theatre.extra_person_price)} per extra)</span></span>
           <Stepper editable min={1} value={guests} onChange={(v) => setGuests(Math.max(1, v))} max={STAFF_MAX_GUESTS} />
         </div>
       )}

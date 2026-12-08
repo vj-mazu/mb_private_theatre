@@ -68,10 +68,10 @@ async function loadCatalog() {
     q('SELECT id, name, slug, address, phone, map_url, image_url, story_text, story_image FROM branches WHERE is_active ORDER BY sort_order, id'),
     q('SELECT id, branch_id, name, description, base_capacity, max_capacity, base_price, extra_person_price, extra_hour_price, short_slot_discount, short_slot_discount_90, image_url, images, video_url FROM theatres WHERE is_active ORDER BY sort_order, id'),
     q('SELECT id, theatre_id, start_time, end_time FROM slots WHERE is_active ORDER BY sort_order, start_time'),
-    q('SELECT id, name, tagline, includes, includes_cake, included_addons, image_url, highlight FROM packages WHERE is_active ORDER BY sort_order, id'),
-    q('SELECT package_id, theatre_id, price, original_price FROM package_prices'),
-    q('SELECT id, name, image_url, price FROM cakes WHERE is_active ORDER BY sort_order, id'),
-    q('SELECT id, category, name, description, price, price_tiers, branch_prices, image_url FROM addons WHERE is_active ORDER BY sort_order, id'),
+    q('SELECT id, name, tagline, includes, includes_cake, included_addons, image_url, highlight, included_guests, couple_discount FROM packages WHERE is_active ORDER BY sort_order, id'),
+    q('SELECT package_id, theatre_id, price, original_price FROM package_prices WHERE NOT hidden'),
+    q('SELECT id, name, image_url, price, branch_id FROM cakes WHERE is_active ORDER BY sort_order, id'),
+    q('SELECT id, category, name, description, price, price_tiers, branch_prices, branch_id, image_url FROM addons WHERE is_active ORDER BY sort_order, id'),
     q('SELECT id, name, image_url FROM occasions WHERE is_active ORDER BY sort_order, id'),
     q(`SELECT code, discount_type, value, min_amount FROM coupons
        WHERE is_active AND show_on_site AND (expires_on IS NULL OR expires_on >= CURRENT_DATE)

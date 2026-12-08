@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Minus, Plus, Trash2, Check } from 'lucide-react';
 import { Button, Field, Input, Select, Textarea, api, cn, useToast } from '@/components/ui';
 import { CakeWeight } from '@/components/booking/CakeWeight';
 import {
-  PAYMENT_METHODS, SOURCES, addonForBranch, addonItem, priceTiers, phoneDigits, isValidPhone, cakeCharge, chargedQty, kgLabel, computeQuote, durationLabel, formatDate, inr, isSlotExpired, shortPackagePrice, shortSlotDiscount, slotLabel, todayIST, type BookingItem,
+  PAYMENT_METHODS, SOURCES, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, phoneDigits, isValidPhone, cakeCharge, chargedQty, kgLabel, computeQuote, durationLabel, formatDate, inr, isSlotExpired, shortPackagePrice, shortSlotDiscount, slotLabel, todayIST, type BookingItem,
 } from '@/lib/booking-rules';
 
 type Catalog = any;
@@ -17,7 +17,7 @@ interface BookingFormValue {
   customer_name: string; phone: string; whatsapp: string; email: string; special_person_name: string; occasion: string;
   package_id: number | null; guests: number; cake_id: number | null; cake_kg: number; extra_hours?: number; addons: { addon_id: number; qty: number }[];
   custom_items: { name: string; price: number; qty: number }[]; coupon_code: string; discount: number; source: string;
-  advance: number; payment_method: string; notes: string;
+  advance: number; payment_method: string; notes: string; entry_addon_id?: number | null;
 }
 
 /** `booked`: the booking's stored time and short-slot discount when editing (kept while date, room, slot and extra hours stay the same). */
@@ -95,13 +95,38 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
     return shortSlotDiscount(t, x.start, x.end, !!x.short);
   };
   const discount = theatre && chosen ? slotDiscount(theatre, chosen) : 0;
-  const pkgPrice = pkg && theatre && theatre.prices[pkg.id] ? shortPackagePrice(theatre.prices[pkg.id].price, discount) : undefined;
-  // Add-ons at this branch's own prices.
-  const addons = useMemo(() => (cat?.addons || []).map((a: any) => addonForBranch(a, v.branch_id)), [cat, v.branch_id]);
+  const pkgPrice = pkg && theatre && theatre.prices[pkg.id] ? packageBase(shortPackagePrice(theatre.prices[pkg.id].price, discount), pkg, v.guests) : undefined;
+  const included = theatre ? includedGuests(pkg, theatre) : 0;
+  // Packages this room sells; an older booking also keeps its own, even if no longer sold.
+  const sold = (p: any) => !!theatre?.prices[p.id] && (!theatre.prices[p.id].hidden || (p.id === initial?.package_id && theatre.id === initial?.theatre_id));
+  useEffect(() => {
+    if (theatre && pkg && !sold(pkg)) set('package_id', cat.packages.find(sold)?.id ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [theatre?.id, pkg?.id]);
+  // Guest count follows the room and package, like the website: a new room starts at its included guests; a package
+  // change moves the count only if staff had not typed their own. A saved booking opens with what was booked.
+  const guestDefault = theatre ? Math.min(theatre.base_capacity, included) : 0;
+  const lastDefault = useRef<{ theatre: number; guests: number } | null>(null);
+  useEffect(() => {
+    if (!theatre) return;
+    const prev = lastDefault.current;
+    lastDefault.current = { theatre: theatre.id, guests: guestDefault };
+    if (!prev && bookingId) return;
+    setV((s) => (!prev || prev.theatre !== theatre.id || s.guests === prev.guests ? { ...s, guests: guestDefault } : s));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [theatre?.id, guestDefault]);
+  // This branch's add-ons at its own prices; a saved booking also keeps the ones it already has.
+  const addons = useMemo(() => {
+    const had = initial && v.branch_id === initial.branch_id ? [...initial.addons.map((a) => a.addon_id), initial.entry_addon_id] : [];
+    return (cat?.addons || []).filter((a: any) => forBranch(a, v.branch_id) || had.includes(a.id)).map((a: any) => addonForBranch(a, v.branch_id));
+  }, [cat, v.branch_id, initial]);
   const cake = cat?.cakes.find((c: any) => c.id === v.cake_id);
-  const extraPersons = theatre ? Math.max(0, v.guests - theatre.base_capacity) : 0;
+  const extraPersons = theatre ? Math.max(0, v.guests - included) : 0;
 
+  const choices = entryChoices<any>(pkg, addons);
+  const entry = choices.find((a) => a.id === v.entry_addon_id);
   const items: BookingItem[] = [
+    ...(entry ? [entryItem(entry)] : []),
     ...v.addons.flatMap((a) => {
       const ad = addons.find((x: any) => x.id === a.addon_id);
       const line = ad ? addonItem(ad, a.qty) : null;
@@ -110,7 +135,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
     ...customs.filter((c) => c.name && c.price !== '').map((c) => ({ kind: 'custom' as const, name: c.name, price: Number(c.price), qty: c.qty })),
   ];
   const quote = theatre ? computeQuote({
-    basePrice: pkg ? pkgPrice ?? 0 : theatre.base_price, includesCake: false, baseCapacity: theatre.base_capacity,
+    basePrice: pkg ? pkgPrice ?? 0 : theatre.base_price, includesCake: false, baseCapacity: included,
     extraPersonPrice: theatre.extra_person_price, guests: v.guests, cakePrice: cakeCharge(cake, v.cake_kg || 0.5, !!pkg?.includes_cake), items, discount: v.discount,
     extraHours: v.extra_hours || 0, extraHourPrice: theatre.extra_hour_price,
   }) : null;
@@ -118,7 +143,10 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
 
   function pickBranch(id: number) {
     const t = cat.theatres.find((x: any) => x.branch_id === id);
-    setV((s) => ({ ...s, branch_id: id, theatre_id: t?.id || 0, slot_id: 0, extra_hours: 0, guests: t?.base_capacity || 2 }));
+    // Drop a cake or add-on the other branch does not offer, so nothing hidden gets billed.
+    const offered = (list: any[], itemId: number) => forBranch(list.find((x: any) => x.id === itemId) || {}, id);
+    setV((s) => ({ ...s, branch_id: id, theatre_id: t?.id || 0, slot_id: 0, extra_hours: 0, guests: t?.base_capacity || 2,
+      cake_id: s.cake_id && offered(cat.cakes, s.cake_id) ? s.cake_id : null, addons: s.addons.filter((a) => offered(cat.addons, a.addon_id)) }));
   }
   function pickTheatre(id: number) {
     const t = cat.theatres.find((x: any) => x.id === id);
@@ -235,9 +263,9 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
 
         <Section n={3} title="Package or custom">
           <div className="grid gap-2 sm:grid-cols-3">
-            {[...cat.packages, null].map((p: any) => {
+            {[...cat.packages.filter(sold), null].map((p: any) => {
               const listed = p ? theatre?.prices[p.id]?.price : theatre?.base_price;
-              const price = p && listed !== undefined ? shortPackagePrice(listed, discount) : listed;
+              const price = p && listed !== undefined ? packageBase(shortPackagePrice(listed, discount), p, v.guests) : listed;
               const active = (p?.id ?? null) === v.package_id;
               return (
                 <button type="button" key={p?.id ?? 'custom'} onClick={() => set('package_id', p?.id ?? null)} disabled={p && price === undefined}
@@ -250,13 +278,33 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
               );
             })}
           </div>
-          {theatre && (
+          {choices.length > 0 && (
+            <div className="mt-4 rounded-xl bg-cream px-4 py-3">
+              <p className="text-sm font-semibold">Free entry <span className="text-xs font-normal text-navy-soft">· included in {pkg.name}</span></p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {choices.map((a) => (
+                  <button type="button" key={a.id} aria-pressed={entry?.id === a.id} onClick={() => set('entry_addon_id', a.id)}
+                    className={cn('rounded-xl border px-3 py-2 text-sm font-medium transition', entry?.id === a.id ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-200' : 'border-line bg-white hover:border-brand-300')}>{a.name}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          {theatre && !!(pkg?.included_guests || pkg?.couple_discount) && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-cream px-4 py-3">
+              <div>
+                <p className="text-sm font-semibold">Guests</p>
+                <p className="text-xs text-navy-soft">{included} included · {inr(theatre.extra_person_price)} per extra{pkg.couple_discount ? ` · ${inr(pkg.couple_discount)} off for 2 guests` : ''} · website max {theatre.max_capacity}</p>
+              </div>
+              <Stepper editable min={1} value={v.guests} onChange={(n) => set('guests', Math.max(1, n))} max={STAFF_MAX_GUESTS} />
+            </div>
+          )}
+          {theatre && !(pkg?.included_guests || pkg?.couple_discount) && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-cream px-4 py-3">
               <div>
                 <p className="text-sm font-semibold">Extra persons</p>
-                <p className="text-xs text-navy-soft">{theatre.base_capacity} included · {inr(theatre.extra_person_price)} per extra · no limit for staff (website max {theatre.max_capacity})</p>
+                <p className="text-xs text-navy-soft">{included} included · {inr(theatre.extra_person_price)} per extra · no limit for staff (website max {theatre.max_capacity})</p>
               </div>
-              <Stepper editable value={extraPersons} onChange={(n) => set('guests', theatre.base_capacity + n)} max={STAFF_MAX_GUESTS - theatre.base_capacity} />
+              <Stepper editable value={extraPersons} onChange={(n) => set('guests', included + n)} max={STAFF_MAX_GUESTS - included} />
             </div>
           )}
           {theatre && v.slot_id > 0 && (() => {
@@ -284,7 +332,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
               className={cn('flex aspect-square items-center justify-center rounded-xl border text-xs font-medium transition', v.cake_id === null ? 'border-brand-500 bg-brand-50' : 'border-line bg-white')}>
               No cake
             </button>
-            {cat.cakes.map((c: any) => (
+            {cat.cakes.filter((c: any) => forBranch(c, v.branch_id) || c.id === initial?.cake_id).map((c: any) => (
               <button type="button" key={c.id} onClick={() => set('cake_id', c.id)} title={c.name}
                 className={cn('overflow-hidden rounded-xl border bg-white text-left transition-all duration-200', v.cake_id === c.id ? 'border-brand-500 ring-2 ring-brand-200' : 'border-line hover:border-brand-300')}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}

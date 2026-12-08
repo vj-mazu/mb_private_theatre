@@ -1,6 +1,6 @@
 import Image from '@/components/Img';
 import Link from 'next/link';
-import { MapPin, Phone, ArrowRight, MessageCircle, PartyPopper } from 'lucide-react';
+import { MapPin, Phone, ArrowRight, MessageCircle } from 'lucide-react';
 import { getCatalog } from '@/lib/server/catalog';
 import { getLivePromos } from '@/lib/server/promos';
 import { getHomeGallery, getShowcaseVideos } from '@/lib/server/content';
@@ -14,7 +14,8 @@ import { Reveal } from '@/components/site/Reveal';
 import { InstagramReels } from '@/components/site/InstagramReels';
 import { CelebrationVideos } from '@/components/site/CelebrationVideos';
 import { StoryScroll, type StoryChapter } from '@/components/site/StoryScroll';
-import { inr, priceTiers } from '@/lib/booking-rules';
+import { CakeMenu } from '@/components/site/CakeMenu';
+import { inr } from '@/lib/booking-rules';
 
 export const dynamic = 'force-dynamic';
 export const metadata = {
@@ -158,44 +159,7 @@ ${count} private ${count === 1 ? 'theatre' : 'theatres'} · pick a slot online i
       <section id="cakes" className="scroll-mt-20 bg-cream-deep/60 py-24">
         <div className="container-page">
           <Heading eyebrow="Cake menu" title="Choose your" accent="cake flavour" text="A fresh 500g cake comes with every package. Cake designs may vary slightly." />
-          <div className="mt-12 grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
-            {cakes.map((c: any, i: number) => (
-              <Reveal key={c.id} delay={(i % 4) * 0.06} className="h-full">
-                <figure className="group flex h-full flex-col rounded-3xl bg-cream-card p-2 shadow-card transition-all duration-500 ease-smooth hover:-translate-y-1 hover:shadow-lift">
-                  <div className="relative aspect-square overflow-hidden rounded-[20px] bg-[#E1C9AF]">
-                    <Image src={c.image_url} alt={`${c.name} cake`} fill sizes="(min-width: 1024px) 25vw, 50vw" className="object-cover transition-transform duration-700 ease-smooth group-hover:scale-[1.06]" />
-                  </div>
-                  <figcaption className="flex flex-1 items-center justify-center px-2 pb-2 pt-3 text-center font-display text-lg leading-tight">{c.name}</figcaption>
-                </figure>
-              </Reveal>
-            ))}
-          </div>
-
-          {addons.length > 0 && (
-            <div className="mt-24">
-              <Heading eyebrow="Add-ons" title="Make it" accent="extra special" />
-              <div className="mt-12 grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
-                {addons.map((a: any, i: number) => (
-                  <Reveal key={a.id} delay={(i % 4) * 0.06} className="h-full">
-                    <figure className="group flex h-full flex-col rounded-3xl bg-cream-card p-2 shadow-card transition-all duration-500 ease-smooth hover:-translate-y-1 hover:shadow-lift">
-                      <div className="relative aspect-square overflow-hidden rounded-[20px] bg-brand-50">
-                        {a.image_url
-                          ? <Image src={a.image_url} alt={a.name} fill sizes="(min-width: 1024px) 25vw, 50vw" className="object-cover transition-transform duration-700 ease-smooth group-hover:scale-[1.06]" />
-                          : <span className="flex h-full w-full items-center justify-center bg-gradient-to-br from-brand-300 via-brand-400 to-brand-600 text-white"><PartyPopper className="h-14 w-14" /></span>}
-                        <span className="absolute right-2.5 top-2.5 rounded-full bg-cream/95 px-3 py-1 text-sm font-bold text-brand-700 shadow-card backdrop-blur">
-                          {priceTiers(a)[0] ? <>{inr(priceTiers(a)[0].price)}<span className="font-medium text-navy-soft"> / {priceTiers(a)[0].label}</span></> : inr(a.price)}
-                        </span>
-                      </div>
-                      <figcaption className="flex flex-1 flex-col items-center justify-center px-2 pb-2 pt-3 text-center">
-                        <span className="font-display text-lg leading-tight">{a.name}</span>
-                        {a.description && <span className="mt-1 line-clamp-2 text-xs text-navy-soft">{a.description}</span>}
-                      </figcaption>
-                    </figure>
-                  </Reveal>
-                ))}
-              </div>
-            </div>
-          )}
+          <CakeMenu branches={branches} cakes={cakes} addons={addons} addonHeading={<Heading eyebrow="Add-ons" title="Make it" accent="extra special" />} />
         </div>
       </section>
 

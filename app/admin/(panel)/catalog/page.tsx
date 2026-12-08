@@ -76,11 +76,13 @@ export default function CatalogPage() {
     },
     Packages: {
       entity: 'packages', noun: 'Package', layout: 'grid',
-      defaults: { name: '', tagline: '', includes: [], includes_cake: true, included_addons: [], image_url: '', highlight: false, sort_order: 0, is_active: true, prices: {} },
+      defaults: { name: '', tagline: '', includes: [], includes_cake: true, included_addons: [], image_url: '', highlight: false, included_guests: '', couple_discount: 0, sort_order: 0, is_active: true, prices: {} },
       title: (r) => r.name, image: (r) => r.image_url,
       subtitle: (r) => {
         const ps = Object.values(r.prices || {}).map((p: any) => p.price);
-        return <>{ps.length ? `${inr(Math.min(...ps))} – ${inr(Math.max(...ps))}` : 'No prices set'} · {(r.includes || []).length} inclusions</>;
+        // Which branch sells it: any of its rooms has a price.
+        const soldAt = branches.filter((b) => theatres.some((t) => t.branch_id === b.id && r.prices?.[t.id])).map((b) => b.name);
+        return <><b>{soldAt.length ? soldAt.join(' + ') : 'No branch'}</b> · {ps.length ? `${inr(Math.min(...ps))} – ${inr(Math.max(...ps))}` : 'No prices set'} · {(r.includes || []).length} inclusions</>;
       },
       fields: [
         { key: 'name', label: 'Package name', type: 'text', required: true, half: true },
@@ -88,6 +90,8 @@ export default function CatalogPage() {
         { key: 'includes', label: "What's included", type: 'list', hint: 'One line per item — shown on the menu card' },
         { key: 'includes_cake', label: 'Cake included (customer picks flavour)', type: 'toggle', half: true },
         { key: 'sort_order', label: 'Display order', type: 'number', half: true },
+        { key: 'included_guests', label: 'People covered (optional)', type: 'number', hint: 'Empty = the room’s own number', half: true },
+        { key: 'couple_discount', label: 'Couple discount ₹', type: 'number', hint: 'Taken off when exactly 2 guests', half: true },
         { key: 'image_url', label: 'Image (optional)', type: 'image' },
       ],
       extra: (draft, setDraft) => (
@@ -113,29 +117,31 @@ export default function CatalogPage() {
     },
     Cakes: {
       entity: 'cakes', noun: 'Cake', layout: 'grid',
-      defaults: { name: '', image_url: '', price: 499, sort_order: 0, is_active: true },
-      title: (r) => r.name, subtitle: (r) => `${inr(r.price)} per 500 g · up to 5 kg`, image: (r) => r.image_url,
+      defaults: { name: '', image_url: '', price: 499, branch_id: 0, sort_order: 0, is_active: true },
+      title: (r) => r.name, subtitle: (r) => `${r.branch_id ? branchName(r.branch_id) : 'All branches'} · ${inr(r.price)} per 500 g`, image: (r) => r.image_url,
       fields: [
         { key: 'name', label: 'Flavour', type: 'text', required: true, half: true },
         { key: 'price', label: 'Price per 500 g ₹', type: 'number', hint: 'Packages include the first 500 g', half: true },
+        { key: 'branch_id', label: 'Branch', type: 'select', options: [{ value: 0, label: 'All branches' }, ...branches.map((b) => ({ value: b.id, label: b.name }))], number: true, half: true },
         { key: 'sort_order', label: 'Display order', type: 'number', half: true },
         { key: 'image_url', label: 'Cake photo', type: 'image' },
       ],
     },
     'Add-ons': {
       entity: 'addons', noun: 'Add-on', layout: 'grid',
-      defaults: { category: 'Extras', name: '', description: '', price: 0, price_tiers: [], branch_prices: {}, image_url: '', sort_order: 0, is_active: true },
+      defaults: { category: 'Extras', name: '', description: '', price: 0, price_tiers: [], branch_prices: {}, branch_id: 0, image_url: '', sort_order: 0, is_active: true },
       title: (r) => r.name, image: (r) => r.image_url,
       subtitle: (r) => {
         const tiers = priceTiers(r);
         const own = Object.keys(r.branch_prices || {}).length;
-        return `${r.category} · ${tiers.length ? tiers.map((t) => `${t.label} ${inr(t.price)}`).join(' · ') : inr(r.price)}${own ? ' · own price at a branch' : ''}`;
+        return `${r.branch_id ? `${branchName(r.branch_id)} only` : 'All branches'} · ${r.category} · ${tiers.length ? tiers.map((t) => `${t.label} ${inr(t.price)}`).join(' · ') : inr(r.price)}${own ? ' · own price at a branch' : ''}`;
       },
       fields: [
         { key: 'name', label: 'Name', type: 'text', required: true, half: true },
         { key: 'category', label: 'Category', type: 'text', hint: 'Entry, Decor, Gifts, Photography…', half: true },
         { key: 'price', label: 'Price ₹', type: 'number', hint: 'Per piece. With price options below, use the smallest option price.', half: true },
         { key: 'sort_order', label: 'Display order', type: 'number', half: true },
+        { key: 'branch_id', label: 'Branch', type: 'select', options: [{ value: 0, label: 'All branches' }, ...branches.map((b) => ({ value: b.id, label: b.name }))], number: true },
         { key: 'description', label: 'Short description', type: 'textarea' },
         { key: 'image_url', label: 'Photo', type: 'image' },
       ],

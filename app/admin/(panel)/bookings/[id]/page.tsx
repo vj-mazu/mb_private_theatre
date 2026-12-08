@@ -96,7 +96,7 @@ export default function BookingDetail({ params }: { params: { id: string } }) {
                 {b.extra_persons > 0 && <BillRow label={`Extra persons × ${b.extra_persons}`} value={b.extra_person_amount} />}
                 {b.extra_hours > 0 && <BillRow label={`Extra hours × ${b.extra_hours}`} value={b.extra_hour_amount} />}
                 {b.cake_name && <BillRow label={`Cake · ${b.cake_name}`} value={b.cake_amount} zeroLabel="Included" />}
-                {(b.items || []).map((it: any, i: number) => <BillRow key={i} label={`${it.name}${it.qty > 1 ? ` × ${it.qty}` : ''}${it.kind === 'custom' ? ' (custom)' : ' (extra)'}`} value={it.price * chargedQty(it)} zeroLabel="Included" />)}
+                {(b.items || []).map((it: any, i: number) => <BillRow key={i} label={`${it.name}${it.qty > 1 ? ` × ${it.qty}` : ''}${it.entry ? ' (free entry)' : it.kind === 'custom' ? ' (custom)' : ' (extra)'}`} value={it.price * chargedQty(it)} zeroLabel="Included" />)}
                 {b.discount > 0 && <BillRow label={`Discount${b.coupon_code ? ` (${b.coupon_code})` : ''}`} value={-b.discount} />}
               </tbody>
               <tfoot className="bg-cream">

@@ -144,9 +144,30 @@ export const inr = (n: number) => `₹${Math.round(n || 0).toLocaleString('en-IN
  * `option` = the chosen price option of an add-on sold in fixed packs (e.g. 2 for "Fog entry · 2 pots");
  * such a line is stored as qty 1 at the pack price.
  */
-export type BookingItem = { kind: 'addon' | 'custom'; addon_id?: number | null; name: string; price: number; qty: number; included?: number; option?: number };
+export type BookingItem = { kind: 'addon' | 'custom'; addon_id?: number | null; name: string; price: number; qty: number; included?: number; option?: number; entry?: boolean };
 
 export const chargedQty = (it: BookingItem) => Math.max(0, Math.round(it.qty) - Math.max(0, it.included || 0));
+
+/**
+ * A package that lists "car or cart" entry gives one of these two add-ons free, picked by the guest.
+ * Empty when the package does not offer it. The picked one is stored as its own line with `entry: true`.
+ */
+export function entryChoices<T extends { name: string }>(pkg: { includes?: unknown } | null | undefined, addons: T[]): T[] {
+  const lines = Array.isArray(pkg?.includes) ? (pkg!.includes as string[]) : [];
+  if (!lines.some((l) => /car\s+or\s+(baby\s+)?cart/i.test(l))) return [];
+  const found = [/car entry/i, /cart entry/i].map((re) => addons.find((a) => re.test(a.name)));
+  return found.filter(Boolean) as T[]; // a branch with only one of the two offers just that one
+}
+
+export const entryItem = (a: { id: number; name: string; price: number }): BookingItem =>
+  ({ kind: 'addon', addon_id: a.id, name: a.name, price: a.price, qty: 1, included: 1, entry: true });
+
+/** People a package price covers: its own number when set (BTM), else the room's. Custom uses the room's. */
+export const includedGuests = (pkg: { included_guests?: number | null } | null | undefined, theatre: { base_capacity: number }) => pkg?.included_guests || theatre.base_capacity;
+/** Package price after the couple discount (exactly 2 guests). */
+export const packageBase = (price: number, pkg: { couple_discount?: number } | null | undefined, guests: number) => Math.max(0, price - (guests === 2 ? pkg?.couple_discount || 0 : 0));
+/** A cake without a branch is offered everywhere. */
+export const forBranch = (c: { branch_id?: number | null }, branchId: number) => !c.branch_id || c.branch_id === branchId;
 
 /** A fixed pack price for an add-on, e.g. { qty: 2, price: 699, label: '2 pots' }. */
 interface PriceTier { qty: number; price: number; label: string }
