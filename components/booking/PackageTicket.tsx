@@ -174,7 +174,6 @@ function Ticket({ it, n, theatreName, stamped }: { it: BookPackage; n: number; t
                     )}
                   </AnimatePresence>
                 </div>
-                {it.highlight && <span className="absolute left-[72px] top-3 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-navy shadow">Most loved</span>}
                 <div className="absolute inset-x-0 bottom-0 p-4 text-white">
                   <h3 className="font-display text-3xl leading-tight text-white sm:text-4xl">{it.name}</h3>
                   {it.tagline && <p className="mt-0.5 text-sm text-white/90">{it.tagline}</p>}
