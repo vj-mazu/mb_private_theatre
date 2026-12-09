@@ -66,12 +66,36 @@ function makeRef(branchSlug: string) {
 
 /** Cancels website holds whose payment window has passed, freeing the slot and any held coupon usage. */
 export async function releaseExpiredHolds(ex?: PoolClient) {
-  const released = await q<{ coupon_code: string }>(
+  const released = await q<any>(
     `UPDATE bookings SET status='cancelled', cancel_reason='Payment not completed in time', updated_at=now()
      WHERE status='awaiting_payment' AND hold_expires_at IS NOT NULL AND hold_expires_at < now()
-     RETURNING coupon_code`,
+     RETURNING id, ref, coupon_code, customer_name, phone, email, occasion, booking_date, slot_label, package_name, total, branch_id, theatre_id`,
     [], ex
   );
+  // A guest who reached the payment page and left without paying becomes an enquiry, so the team can call them.
+  const alerts: { text: string; vars: string[] }[] = [];
+  for (const r of released) {
+    try {
+      const info = await one<{ branch: string; room: string }>(
+        'SELECT b.name AS branch, t.name AS room FROM branches b, theatres t WHERE b.id=$1 AND t.id=$2', [r.branch_id, r.theatre_id], ex);
+      const date = String(r.booking_date instanceof Date ? r.booking_date.toISOString() : r.booking_date).slice(0, 10);
+      const [y, m, d] = date.split('-');
+      const msg = `Left at the payment page without paying · ${r.ref}
+${info?.room || ''}, ${info?.branch || ''} · ${d}/${m}/${y} · ${r.slot_label}
+${r.package_name} · ₹${Number(r.total).toLocaleString("en-IN")}`;
+      const ins = await one<{ id: number }>(
+        `INSERT INTO enquiries (name, phone, email, branch, occasion, preferred_date, message)
+         SELECT $1,$2,$3,$4,$5,$6,$7 WHERE NOT EXISTS (SELECT 1 FROM enquiries WHERE message LIKE $8) RETURNING id`,
+        [r.customer_name, r.phone, r.email, info?.branch || '', r.occasion, date, msg, `%${r.ref}%`], ex);
+      if (ins) alerts.push({ text: `Left without paying: ${r.customer_name} (${r.phone})
+${msg}`, vars: [r.customer_name, r.phone, [info?.branch, r.occasion, `${d}/${m}/${y}`].filter(Boolean).join(' · '), msg] });
+    } catch (e) { console.error('abandoned-payment enquiry failed', e); }
+  }
+  if (alerts.length && process.env.WHATSAPP_ADMIN_NUMBER) {
+    for (const a of alerts) {
+      try { await sendWhatsApp({ to: process.env.WHATSAPP_ADMIN_NUMBER, kind: 'enquiry_alert', text: a.text, vars: a.vars }); } catch (e) { console.error(e); }
+    }
+  }
   const counts = new Map<string, number>();
   for (const r of released) {
     if (r.coupon_code) counts.set(r.coupon_code, (counts.get(r.coupon_code) || 0) + 1);
@@ -387,6 +411,28 @@ export async function addPayment(bookingId: number, amount: number, method: stri
     await q('UPDATE bookings SET amount_paid = amount_paid + $2, updated_at=now() WHERE id=$1', [bookingId, Math.round(amount)], c);
   });
   await recordEvent(bookingId, by, 'payment_added', { amount, method, note });
+}
+
+/**
+ * Corrects (patch) or deletes (null) one payment and moves the booking's paid amount by the difference,
+ * so a booking whose older payments were never listed keeps its total.
+ */
+export async function changePayment(bookingId: number, paymentId: number, patch: { amount: number; method: string; note: string } | null, by: string) {
+  let was: any;
+  await tx(async (c) => {
+    await one('SELECT id FROM bookings WHERE id=$1 FOR UPDATE', [bookingId], c);
+    was = await one<any>('SELECT * FROM payments WHERE id=$1 AND booking_id=$2 FOR UPDATE', [paymentId, bookingId], c);
+    if (!was) throw new BookingError('Payment not found', 404);
+    if (patch) {
+      const amount = Math.round(patch.amount);
+      await q('UPDATE payments SET amount=$2, method=$3, note=$4 WHERE id=$1', [paymentId, amount, patch.method, patch.note], c);
+      await q('UPDATE bookings SET amount_paid = GREATEST(0, amount_paid + $2), updated_at=now() WHERE id=$1', [bookingId, amount - was.amount], c);
+    } else {
+      await q('DELETE FROM payments WHERE id=$1', [paymentId], c);
+      await q('UPDATE bookings SET amount_paid = GREATEST(0, amount_paid - $2), updated_at=now() WHERE id=$1', [bookingId, was.amount], c);
+    }
+  });
+  await recordEvent(bookingId, by, patch ? 'payment_edited' : 'payment_deleted', { was: was.amount, ...(patch ? { now: Math.round(patch.amount) } : {}) });
 }
 
 const VALID_STATUSES = new Set(['awaiting_payment', 'payment_review', 'confirmed', 'completed', 'cancelled']);

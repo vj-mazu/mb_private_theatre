@@ -22,7 +22,7 @@ import { getSettings } from './catalog';
  * inside the 24-hour customer service window, so templates are recommended.
  */
 
-export type MessageKind = 'confirmation' | 'received' | 'reschedule' | 'cancellation' | 'reminder' | 'custom' | 'admin_alert';
+export type MessageKind = 'confirmation' | 'received' | 'reschedule' | 'cancellation' | 'reminder' | 'custom' | 'admin_alert' | 'enquiry_alert';
 
 export function whatsappConfigured() {
   return Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
@@ -107,6 +107,21 @@ function params(b: BookingForMessage) {
   ];
 }
 
+/**
+ * Variables sent to each approved template, in order. Each template must have exactly this many {{n}} (see DEPLOYMENT.md).
+ * confirmation 10 · received 7 · reschedule 7 · cancellation 3 · reminder 6 · admin_alert 8
+ */
+export function templateParams(kind: MessageKind, b: BookingForMessage): string[] {
+  const p = params(b); // name, ref, date, time, theatre, branch, total, paid, balance, link
+  switch (kind) {
+    case 'admin_alert': return adminParams(b);
+    case 'received': case 'reschedule': return [p[0], p[1], p[2], p[3], p[4], p[5], p[9]];
+    case 'cancellation': return [p[0], p[1], p[2]];
+    case 'reminder': return [p[0], p[1], p[3], p[4], p[5], p[8]];
+    default: return p;
+  }
+}
+
 export function composeText(kind: MessageKind, b: BookingForMessage): string {
   const [name, ref, date, time, theatre, branch, total, , balance, link] = params(b);
   const details = `*Booking ID:* ${ref}\n*Date:* ${date}\n*Time:* ${time}\n*Theatre:* ${theatre}, ${branch}`;
@@ -160,8 +175,11 @@ async function callApi(payload: Record<string, unknown>): Promise<{ ok: boolean;
   }
 }
 
+/** Meta rejects line breaks, tabs and long runs of spaces inside a template variable. */
+const cleanVar = (t: unknown) => String(t).replace(/\s*[\r\n\t]+\s*/g, ' · ').replace(/ {2,}/g, ' ').trim().slice(0, 900) || '—';
+
 /** Sends a WhatsApp message and records it in whatsapp_messages. Never throws. */
-export async function sendWhatsApp(opts: { to: string; kind: MessageKind; booking?: BookingForMessage; text?: string }) {
+export async function sendWhatsApp(opts: { to: string; kind: MessageKind; booking?: BookingForMessage; text?: string; vars?: string[] }) {
   const to = normalizePhone(opts.to);
   if (opts.booking && !opts.booking.visit_notes && ['confirmation', 'reminder', 'reschedule'].includes(opts.kind)) {
     opts = { ...opts, booking: { ...opts.booking, visit_notes: visitNotes(opts.booking.branch_notes, (await getSettings().catch(() => null))?.visit.notes ?? []) } };
@@ -174,13 +192,14 @@ export async function sendWhatsApp(opts: { to: string; kind: MessageKind; bookin
   let error = 'WhatsApp API is not configured (WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID).';
 
   if (whatsappConfigured() && to.length >= 11 && text) {
-    const result = template && opts.booking
+    const vars = opts.booking ? templateParams(opts.kind, opts.booking) : opts.vars;
+    const result = template && vars
       ? await callApi({
           to, type: 'template',
           template: {
             name: template,
             language: { code: process.env.WHATSAPP_TEMPLATE_LANG || 'en' },
-            components: [{ type: 'body', parameters: (opts.kind === 'admin_alert' ? adminParams(opts.booking) : params(opts.booking)).map((t) => ({ type: 'text', text: String(t) })) }],
+            components: [{ type: 'body', parameters: vars.map((t) => ({ type: 'text', text: cleanVar(t) })) }],
           },
         })
       : await callApi({ to, type: 'text', text: { preview_url: true, body: text } });

@@ -4,7 +4,7 @@ import { DateInput } from '@/components/DateInput';
 import Link from 'next/link';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Download, PlusCircle, Search, ChevronLeft, ChevronRight, ImageIcon } from 'lucide-react';
+import { Download, PlusCircle, Search, ChevronLeft, ChevronRight, ImageIcon, Phone, MessageCircle } from 'lucide-react';
 import { PageHeader } from '@/components/admin/AdminShell';
 import { StatusBadge } from '@/components/admin/StatusBadge';
 import { Button, Input, Select, Empty, api, cn } from '@/components/ui';
@@ -20,6 +20,7 @@ function Bookings() {
   const [data, setData] = useState<any>(null);
   const [branches, setBranches] = useState<any[]>([]);
   const [search, setSearch] = useState(sp.get('q') || '');
+  const [staff, setStaff] = useState<any[]>([]);
 
   const when = sp.get('when') || 'upcoming';
   const params = useMemo(() => {
@@ -30,7 +31,7 @@ function Bookings() {
     if (when === 'upcoming') p.set('from', today);
     if (when === 'past') p.set('to', addDays(today, -1));
     if (when === 'range') { if (sp.get('from')) p.set('from', sp.get('from')!); if (sp.get('to')) p.set('to', sp.get('to')!); }
-    for (const k of ['q', 'status', 'branch', 'source', 'page', 'deleted']) if (sp.get(k)) p.set(k, sp.get(k)!);
+    for (const k of ['q', 'status', 'branch', 'source', 'staff', 'page', 'deleted']) if (sp.get(k)) p.set(k, sp.get(k)!);
     return p;
   }, [sp, when]);
 
@@ -38,7 +39,7 @@ function Bookings() {
     setData(null);
     api(`/api/admin/bookings?${params}`).then(setData).catch((e) => setData({ error: e.message }));
   }, [params]);
-  useEffect(() => { api('/api/admin/crud/branches').then(setBranches).catch(() => {}); }, []);
+  useEffect(() => { api('/api/admin/crud/branches').then(setBranches).catch(() => {}); api('/api/admin/users').then(setStaff).catch(() => {}); }, []);
 
   function setParam(k: string, v: string) {
     const next = new URLSearchParams(sp);
@@ -58,6 +59,14 @@ function Bookings() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
+  const unpaidTab = sp.get('status') === 'unpaid';
+  function showUnpaid(on: boolean) {
+    const next = new URLSearchParams(sp);
+    if (on) { next.set('status', 'unpaid'); next.set('when', 'all'); } else { next.delete('status'); next.delete('when'); }
+    next.delete('page');
+    router.replace(`/admin/bookings?${next}`, { scroll: false });
+  }
+  const digits = (p: string) => String(p || '').replace(/\D/g, '').slice(-10);
   const pages = data?.total ? Math.ceil(data.total / data.per) : 1;
   const page = Number(sp.get('page') || 1);
   const whenTabs = [['today', 'Today'], ['tomorrow', 'Tomorrow'], ['upcoming', 'Upcoming'], ['past', 'Past'], ['all', 'All'], ['range', 'Dates']];
@@ -78,6 +87,13 @@ function Bookings() {
                 when === k ? 'bg-navy text-cream' : 'text-navy-soft hover:bg-cream-deep')}>{label}</button>
           ))}
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={() => showUnpaid(!unpaidTab)}
+            className={cn('inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-semibold transition-colors', unpaidTab ? 'border-amber-500 bg-amber-50 text-amber-800' : 'border-line text-navy hover:bg-cream-deep')}>
+            Left without paying{data?.unpaid > 0 && <span className="rounded-full bg-amber-500 px-2 py-0.5 text-xs text-white">{data.unpaid}</span>}
+          </button>
+          <span className="text-xs text-navy-soft">{unpaidTab ? 'Guests who reached the payment page and did not pay (last 30 days). Call or message them.' : 'Guests who started a booking but did not pay'}</span>
+        </div>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
           <div className="relative lg:col-span-2">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-navy-faint" />
@@ -86,11 +102,19 @@ function Bookings() {
           <Select value={sp.get('status') || ''} onChange={(e) => setParam('status', e.target.value)}>
             <option value="">All statuses</option>
             {Object.entries(STATUS_META).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+            <option value="unpaid">Left without paying</option>
           </Select>
           {!data?.branchScoped && (
             <Select value={sp.get('branch') || ''} onChange={(e) => setParam('branch', e.target.value)}>
               <option value="">All branches</option>
               {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </Select>
+          )}
+          {data?.role === 'admin' && (
+            <Select value={sp.get('staff') || ''} onChange={(e) => setParam('staff', e.target.value)}>
+              <option value="">Booked by: everyone</option>
+              <option value="customer">Website (customer)</option>
+              {staff.map((u) => <option key={u.id} value={u.name}>{u.name}</option>)}
             </Select>
           )}
           <Select value={sp.get('source') || ''} onChange={(e) => setParam('source', e.target.value)}>
@@ -112,14 +136,14 @@ function Bookings() {
           <table className="w-full min-w-[980px] text-left text-sm">
             <thead className="sticky top-0 bg-cream-deep/70 text-xs font-semibold text-navy-soft">
               <tr>
-                {['Date & time', 'Booking ID', 'Booked by', 'Special person', 'Theatre', 'Package', 'Total', 'Paid', 'Balance', 'Status', 'Source'].map((h, i) => (
-                  <th key={h} className={cn('whitespace-nowrap px-3 py-2.5', i >= 6 && i <= 8 && 'text-right')}>{h}</th>
+                {['Date & time', 'Booking ID', 'Customer', 'Booked by', 'Special person', 'Theatre', 'Package', 'Total', 'Paid', 'Balance', 'Status', 'Source'].map((h, i) => (
+                  <th key={h} className={cn('whitespace-nowrap px-3 py-2.5', i >= 7 && i <= 9 && 'text-right')}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {!data && Array.from({ length: 6 }).map((_, i) => (
-                <tr key={i}><td colSpan={11} className="px-3 py-3"><div className="skeleton h-5" /></td></tr>
+                <tr key={i}><td colSpan={12} className="px-3 py-3"><div className="skeleton h-5" /></td></tr>
               ))}
               {data?.rows?.map((b: any) => (
                 <tr key={b.id} onClick={() => router.push(`/admin/bookings/${b.id}`)} className="cursor-pointer bg-white transition-colors hover:bg-brand-50/60">
@@ -131,6 +155,15 @@ function Bookings() {
                   <td className="px-3 py-2.5">
                     <p className="max-w-[160px] truncate font-medium">{b.customer_name}</p>
                     <p className="text-xs text-navy-soft">{b.phone}</p>
+                    {(b.status === 'awaiting_payment' || b.status === 'cancelled') && b.status !== 'confirmed' && unpaidTab && (
+                      <p className="mt-1 flex gap-1.5" onClick={(e) => e.stopPropagation()}>
+                        <a href={`tel:+91${digits(b.whatsapp || b.phone)}`} className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-xs font-semibold hover:bg-cream-deep"><Phone className="h-3 w-3" />Call</a>
+                        <a href={`https://wa.me/91${digits(b.whatsapp || b.phone)}?text=${encodeURIComponent(`Hi ${b.customer_name}, this is Movie Bash. You were booking ${b.theatre_name} (${b.branch_name}) on ${formatDate(b.booking_date)}. Can we help you complete the booking?`)}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-xs font-semibold hover:bg-cream-deep"><MessageCircle className="h-3 w-3" />WhatsApp</a>
+                      </p>
+                    )}
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <p className="max-w-[150px] truncate text-sm font-medium">{b.created_by === 'customer' ? 'Website' : b.created_by}</p>
                   </td>
                   <td className="px-3 py-2.5">
                     <p className="max-w-[140px] truncate">{b.special_person_name || '—'}</p>

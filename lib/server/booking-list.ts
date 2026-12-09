@@ -4,7 +4,7 @@ import type { Session } from './auth';
 
 interface ListFilters {
   q?: string; status?: string; branch?: string; source?: string; from?: string; to?: string;
-  page?: number; per?: number; deleted?: boolean;
+  page?: number; per?: number; deleted?: boolean; staff?: string;
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -24,8 +24,12 @@ export function parseFilters(url: string): ListFilters {
     page: Math.max(1, Number(sp.get('page')) || 1),
     per: Math.min(200, Math.max(10, Number(sp.get('per')) || 25)),
     deleted: sp.get('deleted') === '1',
+    staff: sp.get('staff') || undefined,
   };
 }
+
+/** Website guests who reached the payment page and did not pay (still holding the slot, or the hold ran out), last 30 days. */
+const UNPAID = "(bk.status = 'awaiting_payment' OR (bk.status = 'cancelled' AND bk.cancel_reason = 'Payment not completed in time')) AND bk.created_at > now() - interval '30 days'";
 
 function where(f: ListFilters, s: Session) {
   const cond: string[] = [f.deleted ? 'bk.is_deleted' : 'NOT bk.is_deleted'];
@@ -35,11 +39,13 @@ function where(f: ListFilters, s: Session) {
   if (s.role === 'staff' && s.branch_id) add('bk.branch_id = ?', s.branch_id);
   else if (f.branch) add('bk.branch_id = ?', Number(f.branch));
   if (f.status === 'active') cond.push("bk.status IN ('payment_review','confirmed')");
+  else if (f.status === 'unpaid') cond.push(UNPAID);
   else if (f.status) add('bk.status = ?', f.status);
   // A website guest who opened the payment page and left has an unpaid hold, not a booking yet: it only appears
   // here once the screenshot is sent, unless you filter by "Awaiting payment" or search for it.
   else if (!f.q) cond.push("bk.status <> 'awaiting_payment'");
   if (f.source) add('bk.source = ?', f.source);
+  if (f.staff) add('bk.created_by = ?', f.staff);
   if (f.from) add('bk.booking_date >= ?', f.from);
   if (f.to) add('bk.booking_date <= ?', f.to);
   if (f.q) {
@@ -60,12 +66,13 @@ export async function listBookings(f: ListFilters, s: Session) {
   const w = where(f, s);
   const per = f.per || 25;
   const offset = ((f.page || 1) - 1) * per;
-  const [rows, [{ count }], [sums]] = await Promise.all([
+  const [rows, [{ count }], [sums], [{ unpaid }]] = await Promise.all([
     q(`${SELECT} WHERE ${w.sql} ORDER BY bk.booking_date DESC, bk.slot_label ASC, bk.id DESC LIMIT ${per} OFFSET ${offset}`, w.params),
     q<{ count: number }>(`SELECT count(*)::int AS count FROM bookings bk WHERE ${w.sql}`, w.params),
     q<any>(`SELECT COALESCE(sum(total),0)::int AS total, COALESCE(sum(amount_paid),0)::int AS paid FROM bookings bk WHERE ${w.sql} AND bk.status <> 'cancelled'`, w.params),
+    q<{ unpaid: number }>(`SELECT count(*)::int AS unpaid FROM bookings bk WHERE NOT bk.is_deleted AND ${UNPAID}${s.role === 'staff' && s.branch_id ? ' AND bk.branch_id = $1' : ''}`, s.role === 'staff' && s.branch_id ? [s.branch_id] : []),
   ]);
-  return { rows, total: count, page: f.page || 1, per, sums: s.role === 'admin' ? sums : null };
+  return { rows, total: count, page: f.page || 1, per, sums: s.role === 'admin' ? sums : null, unpaid };
 }
 
 export async function exportBookings(f: ListFilters, s: Session) {

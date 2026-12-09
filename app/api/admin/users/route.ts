@@ -24,6 +24,9 @@ export const GET = route(async () => {
 export const POST = route(async (req: Request) => {
   const s = await requireStaff('admin');
   const d = schema.parse(await req.json());
+  // Reports and "Booked by" use the name, so staff need a full name and no two accounts may share one.
+  if (d.role === 'staff' && !/\S+\s+\S+/.test(d.name)) throw new HttpError(400, 'Enter the full name (first and last name)');
+  if (await one('SELECT 1 FROM users WHERE lower(name)=lower($1) AND id IS DISTINCT FROM $2', [d.name, d.id ?? null])) throw new HttpError(409, 'Another account already has this name');
   if (d.password && d.password.length < 8) throw new HttpError(400, 'Password must be at least 8 characters');
 
   if (d.id) {

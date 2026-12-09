@@ -14,9 +14,11 @@ type Props = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type' | 'value'>
  * supplies the calendar; the text underneath is ours.
  */
 export function DateInput({ className, value, ...rest }: Props) {
+  // The caller's own height / width wins; otherwise the box is standard height and fills its column.
+  const has = (prefix: string) => (className || '').split(' ').some((c) => c.startsWith(prefix));
   const open = (el: HTMLInputElement) => { try { el.showPicker(); } catch { /* older browsers open it themselves */ } };
   return (
-    <span className={cn('relative flex h-10 w-full min-w-[9.5rem] items-center justify-between gap-2 rounded-xl border border-line bg-white px-3.5 text-sm text-navy transition-colors focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-100', className)}>
+    <span className={cn('relative flex min-w-[9.5rem] items-center justify-between gap-2 rounded-xl border border-line bg-white px-3.5 text-sm text-navy transition-colors focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-100', has('h-') ? '' : 'h-10', has('w-') ? '' : 'w-full', className)}>
       <span className={cn('tabular-nums', !value && 'text-navy-faint')}>{shown(value) || 'DD/MM/YYYY'}</span>
       <Calendar className="h-4 w-4 shrink-0 text-navy-soft" />
       <input type="date" value={value} {...rest}

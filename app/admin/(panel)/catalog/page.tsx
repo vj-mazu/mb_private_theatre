@@ -143,7 +143,7 @@ export default function CatalogPage() {
         { key: 'category', label: 'Category', type: 'text', hint: 'Entry, Decor, Gifts, Photography…', half: true },
         { key: 'price', label: 'Price ₹', type: 'number', hint: 'Per piece. With price options below, use the smallest option price.', half: true },
         { key: 'sort_order', label: 'Display order', type: 'number', half: true },
-        { key: 'branch_id', label: 'Branch', type: 'select', options: [{ value: 0, label: 'All branches' }, ...branches.map((b) => ({ value: b.id, label: b.name }))], number: true },
+        { key: 'branch_id', label: 'Available at', type: 'select', options: [{ value: 0, label: 'All branches (Electronic City and BTM)' }, ...branches.map((b) => ({ value: b.id, label: b.name + ' only' }))], number: true },
         { key: 'description', label: 'Short description', type: 'textarea' },
         { key: 'image_url', label: 'Photo', type: 'image' },
       ],

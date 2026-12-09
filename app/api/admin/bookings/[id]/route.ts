@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { one, q, tx } from '@/lib/server/db';
-import { addPayment, bookingToInput, getBooking, recordEvent, setStatus, updateBooking } from '@/lib/server/bookings';
+import { addPayment, changePayment, bookingToInput, getBooking, recordEvent, setStatus, updateBooking } from '@/lib/server/bookings';
 import { getSettings } from '@/lib/server/catalog';
 import { composeText, sendWhatsApp, waLink, type MessageKind } from '@/lib/server/whatsapp';
 import { ok, route, requireStaff, HttpError } from '@/lib/server/api';
@@ -30,7 +30,7 @@ export const GET = route(async (_req: Request, { params }: Ctx) => {
     q('SELECT * FROM booking_events WHERE booking_id=$1 ORDER BY created_at DESC', [b.id]),
     q('SELECT id, kind, status, error, created_at FROM whatsapp_messages WHERE booking_id=$1 ORDER BY created_at DESC', [b.id]),
   ]);
-  return ok({ booking: b, input: bookingToInput(b), payments, events, messages, waLink: waLink(b.whatsapp || b.phone, composeText('confirmation', b)), role: s.role });
+  return ok({ booking: b, input: bookingToInput(b), payments, events, messages, waLink: waLink(b.whatsapp || b.phone, composeText('confirmation', b)), role: s.role, advanceDefault: (await getSettings()).payment.advance_amount });
 });
 
 /** Full edit (also used for reschedule). */
@@ -42,8 +42,10 @@ export const PUT = route(async (req: Request, { params }: Ctx) => {
 });
 
 const actionSchema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('confirm'), advance: z.coerce.number().int().min(0).optional() }),
+  z.object({ action: z.literal('confirm'), advance: z.coerce.number().int().min(0).optional(), method: z.enum(['upi', 'cash', 'card', 'bank']).optional(), note: z.string().optional().default('') }),
   z.object({ action: z.literal('payment'), amount: z.coerce.number().int().positive(), method: z.string(), note: z.string().optional().default('') }),
+  z.object({ action: z.literal('payment_edit'), payment_id: z.coerce.number().int().positive(), amount: z.coerce.number().int().positive(), method: z.string(), note: z.string().optional().default('') }),
+  z.object({ action: z.literal('payment_delete'), payment_id: z.coerce.number().int().positive() }),
   z.object({
     action: z.literal('close'),
     package_id: z.coerce.number().int().positive().nullable().optional(),
@@ -80,7 +82,7 @@ export const POST = route(async (req: Request, { params }: Ctx) => {
         const advance = body.advance ?? defaultAdv;
         if (advance > 0 && locked.amount_paid === 0) {
           await q('INSERT INTO payments (booking_id, amount, method, note, recorded_by) VALUES ($1,$2,$3,$4,$5)',
-            [b.id, Math.round(advance), 'upi', 'Advance (verified screenshot)', s.name], c);
+            [b.id, Math.round(advance), body.method ?? 'upi', body.advance === undefined ? 'Advance (verified screenshot)' : (body.note || 'Advance received'), s.name], c);
           await q('UPDATE bookings SET amount_paid = amount_paid + $2, updated_at=now() WHERE id=$1', [b.id, Math.round(advance)], c);
         }
         await q("UPDATE bookings SET status='confirmed', updated_at=now(), hold_expires_at=NULL WHERE id=$1", [b.id], c);
@@ -91,7 +93,18 @@ export const POST = route(async (req: Request, { params }: Ctx) => {
       return ok({ whatsapp: wa.status });
     }
     case 'payment':
+      // An unpaid website hold is cancelled automatically when its time runs out, so money is only recorded once it is confirmed.
+      if (b.status === 'awaiting_payment') throw new HttpError(409, 'Press "Advance received" first: this booking is not confirmed yet');
+      if (b.status === 'cancelled') throw new HttpError(409, 'Cancelled bookings cannot take a payment');
       await addPayment(b.id, body.amount, body.method, body.note, s.name);
+      return ok();
+    case 'payment_edit':
+      if (s.role !== 'admin') throw new HttpError(403, 'Only admins can correct a payment');
+      await changePayment(b.id, body.payment_id, { amount: body.amount, method: body.method, note: body.note }, s.name);
+      return ok();
+    case 'payment_delete':
+      if (s.role !== 'admin') throw new HttpError(403, 'Only admins can delete a payment');
+      await changePayment(b.id, body.payment_id, null, s.name);
       return ok();
     case 'close': {
       await tx(async (c) => {

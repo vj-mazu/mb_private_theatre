@@ -15,7 +15,7 @@ const STATUS: Record<string, { label: string; tone: 'amber' | 'sky' | 'green' | 
 export default function EnquiriesPage() {
   return (
     <>
-      <PageHeader title="Enquiries" subtitle="Messages sent from the website enquiry form" />
+      <PageHeader title="Enquiries" subtitle="Enquiry form messages, and guests who reached the payment page but did not pay" />
       <CrudManager config={{
         entity: 'enquiries', noun: 'Enquiry', layout: 'rows',
         defaults: { name: '', phone: '', email: '', branch: '', occasion: '', preferred_date: '', message: '', status: 'new', notes: '' },

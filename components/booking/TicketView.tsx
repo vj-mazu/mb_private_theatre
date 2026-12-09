@@ -157,33 +157,23 @@ function PaymentStep({ ticket: t, payment, onUploaded }: { ticket: Ticket; payme
         </section>
       </div>
       <p className="mt-6 text-center text-sm text-navy-soft">Total {inr(t.total)} · balance {inr(t.total - amount)} payable at the venue · Booking ID {t.ref}</p>
-      <PaymentTerms advance={amount} />
+      <PaymentTerms />
     </div>
   );
 }
 
-/** Short booking terms shown before paying. */
-function PaymentTerms({ advance }: { advance: number }) {
-  const terms = [
-    `The ${inr(advance)} advance confirms your slot and is non-refundable.`,
-    'To change the date, tell us at least 72 hours before your slot.',
-    'Please arrive on time — the slot ends at the booked time. Extra time is charged.',
-    'No alcohol or smoking. Any damage to the theatre is charged.',
-  ];
+/** Agreement line shown before paying, with the full terms and refund policy one tap away. */
+function PaymentTerms() {
   const [open, setOpen] = useState<'terms' | 'refund' | null>(null);
   const close = useCallback(() => setOpen(null), []);
-  const link = 'font-semibold text-brand-700 underline underline-offset-2';
+  const link = 'font-bold text-brand-700 underline underline-offset-4';
   return (
-    <section className="mx-auto mt-6 max-w-xl rounded-2xl border border-line bg-cream-card p-4 text-sm">
-      <p className="font-semibold">Booking terms</p>
-      <ul className="mt-2 space-y-1 text-navy-soft">
-        {terms.map((x) => <li key={x} className="flex gap-2"><span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />{x}</li>)}
-      </ul>
-      <p className="mt-2 text-xs text-navy-faint">
-        By paying you agree to these, our{' '}
-        <button type="button" onClick={() => setOpen('terms')} className={link}>terms &amp; conditions</button>
-        {' '}and our{' '}
-        <button type="button" onClick={() => setOpen('refund')} className={link}>refund policy</button>.
+    <section className="mx-auto mt-6 max-w-xl rounded-2xl border border-line bg-cream-card px-4 py-4 text-center text-sm text-navy-soft">
+      <p>
+        By paying you agree to our{' '}
+        <button type="button" onClick={() => setOpen('terms')} className={link}>Terms &amp; Conditions</button>
+        {' '}and{' '}
+        <button type="button" onClick={() => setOpen('refund')} className={link}>Refund Policy</button>.
       </p>
       {/* Pop-ups, so the guest never leaves the payment page while the slot is held. */}
       <Modal open={open !== null} onClose={close} title={open === 'refund' ? 'Cancellation, Refund & Rescheduling Policy' : 'Terms & conditions'} footer={<Button onClick={close}>Close</Button>}>

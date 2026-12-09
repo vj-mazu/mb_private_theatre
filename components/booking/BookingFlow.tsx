@@ -113,7 +113,7 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
   }, [booked, now, date]);
 
   // A new room starts at its own included guests (no extra guests carried over from another room).
-  useEffect(() => { if (theatre) setGuests(Math.min(theatre.base_capacity, includedGuests(pkg, theatre))); }, [theatre?.id, included]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (theatre) setGuests(Math.min(theatre.max_capacity, includedGuests(pkg, theatre))); }, [theatre?.id, included]); // eslint-disable-line react-hooks/exhaustive-deps
   // A package this room does not sell (other branch's menu) is swapped for the room's first one.
   useEffect(() => { if (pkg && theatre && theatre.prices[pkg.id] === undefined) setPackageId(packages.find((p) => theatre.prices[p.id])?.id ?? null); }, [pkg, theatre, packages]);
 
@@ -531,7 +531,7 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
             {step > 0 ? <Button variant="ghost" className="w-full sm:w-auto" onClick={() => go(step - 1)}><ChevronLeft className="h-4 w-4" />Back</Button> : <span className="hidden sm:block" />}
             {!canNext && <p className="text-center text-sm text-navy-soft sm:hidden">{hints[step]}</p>}
             {step < 3
-              ? <Button size="lg" className="w-full sm:w-auto" disabled={!canNext} onClick={() => go(step + 1)}>Continue</Button>
+              ? <Button size="lg" className={cn("w-full sm:w-auto sm:max-lg:hidden", step === 0 && "lg:hidden")} disabled={!canNext} onClick={() => go(step + 1)}>Continue</Button>
               : <Button size="lg" className="w-full sm:w-auto" disabled={!canNext} loading={busy} onClick={submit}>Continue to payment</Button>}
           </div>
         </div>

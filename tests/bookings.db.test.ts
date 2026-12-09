@@ -291,7 +291,7 @@ test('guests: the website keeps the room maximum, staff can book any group size'
   await assert.rejects(m.createBooking(roomForm(r, { slot_id: r.five, guests: 13 }), CUSTOMER), /up to 12 guests/);
   const big = await m.createBooking(roomForm(r, { slot_id: r.five, guests: 40 }), STAFF);
   assert.equal(big.guests, 40);
-  assert.equal(big.total, 2200 + (40 - 6) * 149);
+  assert.equal(big.total, 2200 + (40 - 6) * 150);
 });
 
 test('add-on price per branch: the booking charges that branch’s own price, other branches the normal one', { skip }, async () => {

@@ -103,7 +103,7 @@ export function CrudManager({ config, onChange }: { config: CrudConfig; onChange
           {visible?.map((row) => (
             <motion.div key={row.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className={cn('card flex overflow-hidden transition-shadow hover:shadow-lift', grid ? 'flex-col' : 'items-center', !row.is_active && 'opacity-60')}>
+              className={cn('card flex overflow-hidden transition-shadow hover:shadow-lift', grid ? 'flex-col' : 'items-center', row.is_active === false && 'opacity-60')}>
               {config.image && (
                 grid
                   ? <div className="aspect-[16/10] overflow-hidden bg-cream-deep">{config.image(row) && <img src={config.image(row)} alt="" className="h-full w-full object-cover" loading="lazy" />}</div>
@@ -113,7 +113,7 @@ export function CrudManager({ config, onChange }: { config: CrudConfig; onChange
                 <div className="min-w-0">
                   <p className="truncate font-semibold">{config.title(row)}</p>
                   {config.subtitle && <div className="mt-0.5 text-xs text-navy-soft">{config.subtitle(row)}</div>}
-                  {!row.is_active && <Badge className="mt-1.5">Hidden</Badge>}
+                  {row.is_active === false && <Badge className="mt-1.5">Hidden</Badge>}
                   {config.rowExtra?.(row)}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">

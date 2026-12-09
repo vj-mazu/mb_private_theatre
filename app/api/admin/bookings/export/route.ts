@@ -42,6 +42,7 @@ export const GET = route(async (req: Request) => {
     { header: 'Balance', key: 'balance', width: 12 },
     { header: 'Status', key: 'status', width: 16 },
     { header: 'Booking via', key: 'source', width: 12 },
+    { header: 'Entered by', key: 'by', width: 20 },
     { header: 'Notes', key: 'notes', width: 30 },
     { header: 'Created', key: 'created', width: 18 },
   ];
@@ -53,7 +54,7 @@ export const GET = route(async (req: Request) => {
       special: r.special_person_name, name: r.customer_name, phone: r.whatsapp || r.phone, occasion: r.occasion, age: r.age_number, package: r.package_name,
       guests: r.guests, extra: r.extra_persons, xh: r.extra_hours, cake: r.cake_name, items, discount: r.discount, total: r.total, paid: r.amount_paid,
       balance: r.total - r.amount_paid, status: STATUS_META[r.status]?.label || r.status,
-      source: SOURCES.find((x) => x.value === r.source)?.label || r.source, notes: r.notes,
+      source: SOURCES.find((x) => x.value === r.source)?.label || r.source, notes: r.notes, by: r.created_by === 'customer' ? 'Website (customer)' : r.created_by,
       created: new Date(r.created_at),
     });
     row.getCell('status').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: STATUS_FILL[r.status] || 'FFFFFFFF' } };

@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   LayoutDashboard, CalendarCheck, PlusCircle, Store, Images, TicketPercent, Users, MessageCircle, Settings, LogOut, Menu, X, ExternalLink,
-  IndianRupee, Inbox, Globe, Megaphone, ArrowLeft, Ban,
+  IndianRupee, Inbox, Globe, Megaphone, ArrowLeft, Ban, UserCheck,
 } from 'lucide-react';
 import { cn } from '@/components/ui';
 import { Logo } from '@/components/site/Logo';
@@ -22,6 +22,7 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
   ] },
   { title: 'Business', items: [
     { href: '/admin/revenue', label: 'Revenue', icon: IndianRupee, admin: true },
+    { href: '/admin/staff-report', label: 'Staff report', icon: UserCheck, admin: true },
     { href: '/admin/coupons', label: 'Coupons', icon: TicketPercent, admin: true },
     { href: '/admin/promotions', label: 'Promotions & ads', icon: Megaphone, admin: true },
     { href: '/admin/whatsapp', label: 'WhatsApp log', icon: MessageCircle, admin: true },

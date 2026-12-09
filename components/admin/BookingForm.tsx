@@ -106,7 +106,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
   }, [theatre?.id, pkg?.id]);
   // Guest count follows the room and package, like the website: a new room starts at its included guests; a package
   // change moves the count only if staff had not typed their own. A saved booking opens with what was booked.
-  const guestDefault = theatre ? Math.min(theatre.base_capacity, included) : 0;
+  const guestDefault = theatre ? Math.min(theatre.max_capacity, included) : 0;
   const lastDefault = useRef<{ theatre: number; guests: number } | null>(null);
   useEffect(() => {
     if (!theatre) return;

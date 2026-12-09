@@ -24,8 +24,11 @@ export const POST = route(async (req: Request) => {
     [d.name, d.phone, d.email, d.branch, d.occasion, d.preferred_date, d.message]);
   if (process.env.WHATSAPP_ADMIN_NUMBER) {
     await sendWhatsApp({
-      to: process.env.WHATSAPP_ADMIN_NUMBER, kind: 'admin_alert',
-      text: `New enquiry from ${d.name} (${d.phone})\n${[d.branch, d.occasion, d.preferred_date].filter(Boolean).join(' · ')}\n${d.message}`,
+      to: process.env.WHATSAPP_ADMIN_NUMBER, kind: 'enquiry_alert',
+      text: `New enquiry from ${d.name} (${d.phone})
+${[d.branch, d.occasion, d.preferred_date].filter(Boolean).join(' · ')}
+${d.message}`,
+      vars: [d.name, d.phone, [d.branch, d.occasion, d.preferred_date].filter(Boolean).join(' · ') || '—', d.message || '—'],
     });
   }
   return ok({ id: row?.id });

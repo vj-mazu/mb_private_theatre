@@ -426,6 +426,7 @@ async function ensureContent(client) {
   // BTM's own menu (owner, Dec 2026). Must run after the steps above that create packages and room photos.
   await once(client, 'btm_menu_dec2026', () => btmMenu(client));
   await once(client, 'btm_custom_800_dec2026', () => btmCustomAndNote(client));
+  await once(client, 'btm_extra_hour_500_photo_dec2026', () => btmExtraHourAndPhoto(client));
   // BTM Special's cover (the first BTM room's photo) so its card is not blank in Admin; a photo set there is kept.
   await once(client, 'btm_special_cover', () => client.query(`UPDATE packages SET image_url = COALESCE((SELECT t.image_url FROM theatres t
     JOIN branches b ON b.id=t.branch_id WHERE b.slug='btm-stage-2' AND t.image_url <> '' ORDER BY t.sort_order, t.id LIMIT 1), '')
@@ -444,6 +445,17 @@ async function btmCustomAndNote(client) {
   await client.query('UPDATE theatres SET base_price=800, custom_guests=4 WHERE branch_id=$1', [btm.id]);
   await client.query('UPDATE branches SET visit_notes=$2 WHERE id=$1',
     [btm.id, JSON.stringify(['Please carry a valid government-issued ID matching the booking name.'])]);
+}
+
+/** Owner (Dec 9 2026): every BTM room charges ₹500 per extra hour; Green Emerald's main photo is the new birthday setup. */
+async function btmExtraHourAndPhoto(client) {
+  const { rows: [btm] } = await client.query("SELECT id FROM branches WHERE slug='btm-stage-2'");
+  if (!btm) return;
+  await client.query('UPDATE theatres SET extra_hour_price=500 WHERE branch_id=$1', [btm.id]);
+  const OLD = '/images/btm/green-emerald-kids-1.webp', NEW = '/images/btm/green-emerald-birthday-1.webp';
+  await client.query(`UPDATE theatres SET image_url=$3,
+      images = COALESCE((SELECT jsonb_agg(CASE WHEN x = $2 THEN $3 ELSE x END ORDER BY i) FROM jsonb_array_elements_text(images) WITH ORDINALITY AS t(x, i)), '[]'::jsonb)
+    WHERE branch_id=$1 AND name='Green Emerald' AND image_url=$2`, [btm.id, OLD, NEW]);
 }
 
 /**
