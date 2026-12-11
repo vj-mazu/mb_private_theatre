@@ -7,7 +7,7 @@ import { Button, Field, Input, Select, Textarea, api, cn, useToast } from '@/com
 import { CakeWeight } from '@/components/booking/CakeWeight';
 import { DateInput } from '@/components/DateInput';
 import {
-  PAYMENT_METHODS, SOURCES, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, phoneDigits, isValidPhone, cakeCharge, chargedQty, kgLabel, computeQuote, durationLabel, formatDate, inr, isSlotExpired, shortPackagePrice, shortSlotDiscount, slotLabel, todayIST, type BookingItem,
+  PAYMENT_METHODS, SOURCES, addMonths, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, phoneDigits, isValidPhone, cakeCharge, chargedQty, kgLabel, computeQuote, durationLabel, formatDate, inr, isSlotExpired, shortPackagePrice, shortSlotDiscount, slotLabel, todayIST, type BookingItem,
 } from '@/lib/booking-rules';
 
 type Catalog = any;
@@ -200,10 +200,10 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
   if (!cat) return <div className="grid gap-4 lg:grid-cols-3"><div className="skeleton h-96 lg:col-span-2" /><div className="skeleton h-64" /></div>;
 
   return (
-    <form onSubmit={submit} className="grid items-start gap-6 lg:grid-cols-3">
+    <form onSubmit={submit} className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
       <div className="space-y-5 lg:col-span-2">
         <Section n={1} title="Guest">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Special person's name" required><Input minLength={2} value={v.special_person_name} onChange={(e) => set('special_person_name', e.target.value)} required /></Field>
             <Field label="WhatsApp number" required><Input type="tel" inputMode="numeric" value={v.whatsapp} onChange={(e) => set('whatsapp', phoneDigits(e.target.value))} placeholder="10-digit mobile" required /></Field>
             <Field label="Calling phone (if different)"><Input type="tel" inputMode="numeric" value={v.phone} onChange={(e) => set('phone', phoneDigits(e.target.value))} placeholder="Same as WhatsApp if blank" /></Field>
@@ -231,7 +231,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
         </Section>
 
         <Section n={2} title="Branch, theatre & timing">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Field label="Branch">
               <Select value={v.branch_id} onChange={(e) => pickBranch(Number(e.target.value))}>
                 {cat.branches.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -242,7 +242,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
                 {theatres.map((t: any) => <option key={t.id} value={t.id}>{t.name} ({t.base_capacity}–{t.max_capacity} guests)</option>)}
               </Select>
             </Field>
-            <Field label="Date"><DateInput min={bookingId ? undefined : todayIST()} value={v.booking_date} onChange={(e) => setV((x) => ({ ...x, booking_date: e.target.value, slot_id: 0, extra_hours: 0 }))} /></Field>
+            <Field label="Date"><DateInput min={bookingId ? undefined : todayIST()} max={addMonths(todayIST(), cat.settings?.booking?.max_months_ahead || 6)} value={v.booking_date} onChange={(e) => setV((x) => ({ ...x, booking_date: e.target.value, slot_id: 0, extra_hours: 0 }))} /></Field>
           </div>
           <p className="mb-2 mt-4 text-xs font-semibold text-navy-soft">Timings</p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -266,7 +266,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
         </Section>
 
         <Section n={3} title="Package or custom">
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {[...cat.packages.filter(sold), null].map((p: any) => {
               const listed = p ? theatre?.prices[p.id]?.price : theatre?.base_price;
               const price = p && listed !== undefined ? packageBase(shortPackagePrice(listed, discount), p, v.guests) : listed;
@@ -354,7 +354,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
               <p className="mt-1 text-xs leading-relaxed text-emerald-900">{(pkg.includes as string[]).join(' · ')}</p>
             </div>
           )}
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {addons.map((a: any) => {
               const qty = v.addons.find((x) => x.addon_id === a.id)?.qty || 0;
               const tiers = priceTiers(a);
@@ -385,7 +385,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
         </Section>
 
         <Section n={7} title="Payment & source">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Discount (₹)"><Input inputMode="numeric" value={v.discount || ''} onChange={(e) => set('discount', Number(e.target.value.replace(/\D/g, '')) || 0)} /></Field>
             {!bookingId && (
               <Field label="Advance received (₹)"><Input inputMode="numeric" value={v.advance || ''} onChange={(e) => set('advance', Number(e.target.value.replace(/\D/g, '')) || 0)} /></Field>
@@ -478,14 +478,14 @@ export function Stepper({ value, onChange, max, min = 0, editable = false }: { v
   return (
     <div className="flex items-center gap-1">
       <button type="button" onClick={() => onChange(Math.max(min, value - 1))} disabled={value <= min} aria-label="Decrease"
-        className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white transition hover:border-brand-400 disabled:opacity-40"><Minus className="h-3.5 w-3.5" /></button>
+        className="flex h-10 w-10 items-center justify-center rounded-lg border sm:h-8 sm:w-8 border-line bg-white transition hover:border-brand-400 disabled:opacity-40"><Minus className="h-3.5 w-3.5" /></button>
       {editable
         ? <input aria-label="Number" inputMode="numeric" value={value} onFocus={(e) => e.target.select()}
             onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, '')) || 0; onChange(Math.min(max, Math.max(min, n))); }}
-            className="h-8 w-12 rounded-lg border border-line bg-white text-center text-sm font-semibold tabular-nums focus:border-brand-400 focus:outline-none" />
+            className="h-10 w-12 rounded-lg sm:h-8 border border-line bg-white text-center text-sm font-semibold tabular-nums focus:border-brand-400 focus:outline-none" />
         : <span className="w-7 text-center text-sm font-semibold tabular-nums">{value}</span>}
       <button type="button" onClick={() => onChange(Math.min(max, value + 1))} disabled={value >= max} aria-label="Increase"
-        className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white transition hover:border-brand-400 disabled:opacity-40"><Plus className="h-3.5 w-3.5" /></button>
+        className="flex h-10 w-10 items-center justify-center rounded-lg border sm:h-8 sm:w-8 border-line bg-white transition hover:border-brand-400 disabled:opacity-40"><Plus className="h-3.5 w-3.5" /></button>
     </div>
   );
 }

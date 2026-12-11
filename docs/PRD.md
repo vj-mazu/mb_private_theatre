@@ -37,9 +37,9 @@ Closing a booking lets staff add or remove add-ons and custom items, set a disco
 
 ## Notifications (WhatsApp Cloud API)
 Messages are sent on receipt, confirmation, reschedule and cancellation, and on demand (reminder or custom).
-The confirmation is a booking sheet: ticket number, special person, WhatsApp, occasion, branch, theatre, timings, package,
-extra persons, cake, add-ons, extras, discount, total, advance, balance, payment type, booking source, map link,
-helpline and the "good to know" notes. Every message is logged in Admin → WhatsApp log.
+Each message uses the wording in `WHATSAPP_TEMPLATES.md`, as an approved template or as plain text. The branch
+and, for confirmations, the package and payment details are included.
+Every message is logged in Admin → WhatsApp log.
 
 ## Website
 Home (hero, occasions, story, venues, packages, cakes, add-ons, how it works, reviews, gallery with Instagram reels, FAQ, enquiry),

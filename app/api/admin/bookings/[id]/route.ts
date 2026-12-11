@@ -58,7 +58,7 @@ const actionSchema = z.discriminatedUnion('action', [
     method: z.string(),
     notes: z.string().optional(),
   }),
-  z.object({ action: z.literal('cancel'), reason: z.string().trim().min(2, 'Enter a reason') }),
+  z.object({ action: z.literal('cancel'), reason: z.string().trim().min(2, 'Enter a reason'), refund: z.coerce.number().int().min(0).default(0) }),
   z.object({ action: z.literal('reopen') }),
   z.object({ action: z.literal('delete') }),
   z.object({ action: z.literal('restore') }),
@@ -125,7 +125,9 @@ export const POST = route(async (req: Request, { params }: Ctx) => {
       return ok();
     }
     case 'cancel': {
-      await setStatus(b.id, 'cancelled', s.name, { reason: body.reason });
+      if (b.status === 'cancelled') throw new HttpError(409, 'Booking is already cancelled');
+      if (body.refund > b.amount_paid) throw new HttpError(400, 'Refund cannot be more than the amount paid');
+      await setStatus(b.id, 'cancelled', s.name, { reason: body.reason, refund: body.refund });
       const fresh = await getBooking({ id: b.id });
       await sendWhatsApp({ to: fresh.whatsapp || fresh.phone, kind: 'cancellation', booking: fresh });
       return ok();

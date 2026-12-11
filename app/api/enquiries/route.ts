@@ -1,5 +1,5 @@
 import { strictPhone } from '@/lib/server/bookings';
-import { isValidPhone } from '@/lib/booking-rules';
+import { isRealDate, isValidPhone } from '@/lib/booking-rules';
 import { z } from 'zod';
 import { one } from '@/lib/server/db';
 import { sendWhatsApp } from '@/lib/server/whatsapp';
@@ -12,7 +12,7 @@ const schema = z.object({
   email: z.string().trim().max(120).optional().default(''),
   branch: z.string().trim().max(80).optional().default(''),
   occasion: z.string().trim().max(60).optional().default(''),
-  preferred_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal('')).transform((v) => v || null),
+  preferred_date: z.string().refine(isRealDate, 'Choose a valid date').optional().or(z.literal('')).transform((v) => v || null),
   message: z.string().trim().max(1000).optional().default(''),
 });
 
@@ -24,10 +24,7 @@ export const POST = route(async (req: Request) => {
     [d.name, d.phone, d.email, d.branch, d.occasion, d.preferred_date, d.message]);
   if (process.env.WHATSAPP_ADMIN_NUMBER) {
     await sendWhatsApp({
-      to: process.env.WHATSAPP_ADMIN_NUMBER, kind: 'enquiry_alert',
-      text: `New enquiry from ${d.name} (${d.phone})
-${[d.branch, d.occasion, d.preferred_date].filter(Boolean).join(' · ')}
-${d.message}`,
+      to: process.env.WHATSAPP_ADMIN_NUMBER, kind: 'enquiry_alert', branch: d.branch,
       vars: [d.name, d.phone, [d.branch, d.occasion, d.preferred_date].filter(Boolean).join(' · ') || '—', d.message || '—'],
     });
   }

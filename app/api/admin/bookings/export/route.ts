@@ -84,7 +84,8 @@ export const GET = route(async (req: Request) => {
   });
 
   // Totals row
-  if (rows.length) {
+  // Staff do not see revenue totals; the balance of each booking stays.
+  if (rows.length && s.role === 'admin') {
     const last = ws.rowCount;
     const total = ws.addRow({ ref: 'TOTAL', items: `${rows.length} bookings` });
     for (const key of ['discount', 'total', 'paid', 'balance']) {

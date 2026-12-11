@@ -146,6 +146,8 @@ Until it is approved, the alert still arrives whenever the admin number has mess
 
 ## Security (what is already in place)
 
+- Visitor request limits trust the `X-Real-IP` header, so keep the app behind Caddy (which sets it) or Vercel.
+
 - HTTPS with an auto-renewing certificate and HSTS. The firewall only allows ports 22, 80 and 443.
 - PostgreSQL is not exposed to the internet; only the app container can reach it.
 - Admin sessions use signed, http-only, secure cookies that expire after 12 hours. Staff only see their branch, and no revenue.

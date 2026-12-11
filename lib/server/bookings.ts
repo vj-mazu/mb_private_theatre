@@ -7,7 +7,7 @@ import { getSettings } from './catalog';
 import { invalidateContent } from './cache';
 import { reserveTime } from './occupancy';
 import { sendWhatsApp } from './whatsapp';
-import { MAX_EXTRA_HOURS, shortPackagePrice, shortSlotDiscount, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, isValidPhone, cakeCharge, kgLabel, normalizeKg, CAKE_MAX_KG, CAKE_MIN_KG, computeQuote, couponDiscount, isSlotExpired, slotLabel, todayIST, type BookingItem } from '../booking-rules';
+import { MAX_EXTRA_HOURS, shortPackagePrice, shortSlotDiscount, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, isValidPhone, cakeCharge, kgLabel, normalizeKg, CAKE_MAX_KG, CAKE_MIN_KG, computeQuote, couponDiscount, isSlotExpired, slotLabel, todayIST, type BookingItem, addMonths, isRealDate } from '../booking-rules';
 
 export class BookingError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -31,7 +31,7 @@ const bookingInput = z.object({
   branch_id: z.coerce.number().int().positive(),
   theatre_id: z.coerce.number().int().positive(),
   slot_id: z.coerce.number().int().positive(),
-  booking_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date'),
+  booking_date: z.string().refine(isRealDate, 'Choose a valid date'),
   customer_name: z.string().trim().min(2, 'Enter the name').max(80),
   phone,
   whatsapp: optionalPhone,
@@ -73,7 +73,7 @@ export async function releaseExpiredHolds(ex?: PoolClient) {
     [], ex
   );
   // A guest who reached the payment page and left without paying becomes an enquiry, so the team can call them.
-  const alerts: { text: string; vars: string[] }[] = [];
+  const alerts: { vars: string[]; branch: string }[] = [];
   for (const r of released) {
     try {
       const info = await one<{ branch: string; room: string }>(
@@ -87,13 +87,12 @@ ${r.package_name} · ₹${Number(r.total).toLocaleString("en-IN")}`;
         `INSERT INTO enquiries (name, phone, email, branch, occasion, preferred_date, message)
          SELECT $1,$2,$3,$4,$5,$6,$7 WHERE NOT EXISTS (SELECT 1 FROM enquiries WHERE message LIKE $8) RETURNING id`,
         [r.customer_name, r.phone, r.email, info?.branch || '', r.occasion, date, msg, `%${r.ref}%`], ex);
-      if (ins) alerts.push({ text: `Left without paying: ${r.customer_name} (${r.phone})
-${msg}`, vars: [r.customer_name, r.phone, [info?.branch, r.occasion, `${d}/${m}/${y}`].filter(Boolean).join(' · '), msg] });
+      if (ins) alerts.push({ branch: info?.branch || '', vars: [r.customer_name, r.phone, [info?.branch, r.occasion, `${d}/${m}/${y}`].filter(Boolean).join(' · '), msg] });
     } catch (e) { console.error('abandoned-payment enquiry failed', e); }
   }
   if (alerts.length && process.env.WHATSAPP_ADMIN_NUMBER) {
     for (const a of alerts) {
-      try { await sendWhatsApp({ to: process.env.WHATSAPP_ADMIN_NUMBER, kind: 'enquiry_alert', text: a.text, vars: a.vars }); } catch (e) { console.error(e); }
+      try { await sendWhatsApp({ to: process.env.WHATSAPP_ADMIN_NUMBER, kind: 'enquiry_alert', vars: a.vars, branch: a.branch }); } catch (e) { console.error(e); }
     }
   }
   const counts = new Map<string, number>();
@@ -230,6 +229,10 @@ function assertSlotOpen(date: string, start: string, cutoff: number, actor: Acto
   }
 }
 
+function assertWithinWindow(date: string, months: number) {
+  if (date > addMonths(todayIST(), months)) throw new BookingError(`Bookings are open only for the next ${months} month${months === 1 ? '' : 's'}`);
+}
+
 function uniqueViolation(err: any) {
   return err?.code === '23505' && String(err?.constraint || '').includes('bookings_slot_unique');
 }
@@ -237,6 +240,7 @@ function uniqueViolation(err: any) {
 export async function createBooking(raw: unknown, actor: Actor) {
   const input = bookingInput.parse(raw);
   const settings = await getSettings();
+  assertWithinWindow(input.booking_date, settings.booking.max_months_ahead);
 
   try {
     const booking = await tx(async (c) => {
@@ -300,6 +304,7 @@ export async function createBooking(raw: unknown, actor: Actor) {
 /** Staff edit: re-prices the booking from the submitted form (date/slot changes = reschedule). */
 export async function updateBooking(id: number, raw: unknown, actor: Extract<Actor, { kind: 'staff' }>) {
   const input = bookingInput.parse(raw);
+  const months = (await getSettings()).booking.max_months_ahead;
   try {
     return await tx(async (c) => {
       const before = await one<any>('SELECT * FROM bookings WHERE id=$1 FOR UPDATE', [id], c);
@@ -312,6 +317,7 @@ export async function updateBooking(id: number, raw: unknown, actor: Extract<Act
       const couponRemoved = Boolean(before.coupon_code) && !input.coupon_code;
       const sameTime = before.booking_date === input.booking_date && before.theatre_id === input.theatre_id
         && before.slot_id === input.slot_id && Number(before.extra_hours) === input.extra_hours;
+      if (before.booking_date !== input.booking_date) assertWithinWindow(input.booking_date, months);
       let time: { start: string; end: string; short: boolean };
       if (sameTime) {
         // Unchanged time: keep what the guest was given (a moved or short slot stays as booked).
@@ -445,7 +451,10 @@ export async function setStatus(bookingId: number, status: string, by: string, e
     const params: unknown[] = [bookingId, status];
     const sets = ['status=$2', 'updated_at=now()', 'hold_expires_at=NULL'];
     if (status === 'completed') { params.push(by); sets.push('closed_at=now()', `closed_by=$${params.length}`); }
-    if (status === 'cancelled') { params.push(String(extra.reason || '')); sets.push(`cancel_reason=$${params.length}`); }
+    if (status === 'cancelled') {
+      params.push(String(extra.reason || '')); sets.push(`cancel_reason=$${params.length}`);
+      params.push(Number(extra.refund) || 0); sets.push(`refund_amount=$${params.length}`);
+    }
     await q(`UPDATE bookings SET ${sets.join(', ')} WHERE id=$1`, params, c);
     if (status === 'cancelled' && before.status !== 'cancelled' && before.coupon_code) {
       await q('UPDATE coupons SET used_count = GREATEST(0, used_count - 1) WHERE code=$1', [before.coupon_code], c);

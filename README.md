@@ -23,8 +23,13 @@ npm run dev                     # http://localhost:3105
 | `app/(site)/` | Public website: home, `/book`, `/ticket/[ref]`, gallery, policies |
 | `app/admin/` | Admin panel |
 | `app/api/` | API routes (`/api/admin/*` require sign-in) |
+| `components/` | UI: `site/` (public), `booking/` (booking flow and ticket), `admin/` |
+| `scripts/` | Database setup, content upgrades, backup, restore |
+| `tests/`, `e2e/` | Unit/database tests, browser tests |
+| `deploy/` | One-command server install |
+| `docs/` | Deployment, product rules, WhatsApp templates |
 
-**Docs:** [DEPLOYMENT.md](DEPLOYMENT.md) (Hostinger, one-command install, backups, security) · [PRD.md](PRD.md) (rules & architecture).
+**Docs:** [DEPLOYMENT.md](docs/DEPLOYMENT.md) (Hostinger, one-command install, backups, security) · [PRD.md](docs/PRD.md) (rules & architecture) · [WHATSAPP_TEMPLATES.md](docs/WHATSAPP_TEMPLATES.md).
 On Windows, double-click `start-local.bat`.
 
 ## Booking flow
@@ -47,5 +52,5 @@ for the variable order. Every message (sent, failed or not configured) is listed
 ## Backups
 
 - Admin → Settings → Backup downloads a full JSON backup (optionally with images).
-- `npm run db:backup` writes a gzipped backup to `./backups` and keeps the latest 7 (the server installer schedules it nightly at 12:00 midnight IST). `npm test` runs the automatic tests (see DEPLOYMENT.md). `npm run db:restore -- FILE --yes` restores one.
+- `npm run db:backup` writes a gzipped backup to `./backups` and keeps the latest 7 (the server installer schedules it nightly at 12:00 midnight IST). `npm test` runs the automatic tests (see docs/DEPLOYMENT.md). `npm run db:restore -- FILE --yes` restores one.
 - Uploaded images (payment screenshots, gallery, packages) are stored in PostgreSQL, so database backups include them.

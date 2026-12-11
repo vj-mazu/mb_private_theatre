@@ -337,7 +337,7 @@ export function HeroStage({ title, slides, rating, from }: { title: string; slid
 
   return (
     <section ref={rootRef} aria-roledescription="carousel" aria-label="Celebrations"
-      className="relative isolate h-[calc(100svh-var(--chrome-h,72px))] min-h-[540px] max-h-[1100px] touch-pan-y select-none overflow-hidden bg-navy"
+      className="relative isolate h-[calc(100svh-var(--chrome-h,72px)-var(--tabbar-h,0px))] min-h-[480px] max-h-[1100px] sm:min-h-[540px] touch-pan-y select-none overflow-hidden bg-navy"
       onPointerDown={(e) => {
         if ((e.target as HTMLElement).closest('a,button')) return;
         st.current.down = { x: e.clientX, y: e.clientY };

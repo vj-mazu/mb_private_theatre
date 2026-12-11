@@ -29,6 +29,11 @@ export function route<A extends unknown[]>(fn: (...args: A) => Promise<Response>
       if (err instanceof HttpError || err instanceof BookingError) {
         return NextResponse.json({ ok: false, error: err.message }, { status: err.status });
       }
+      // Broken JSON in the request, or a value the database cannot hold (such as a null character).
+      if (err instanceof SyntaxError || /^22/.test(String(err?.code || ''))) {
+        console.warn('[api] bad input', err.message);
+        return NextResponse.json({ ok: false, error: 'Some of the details sent are not valid' }, { status: 400 });
+      }
       if (err?.code === '23505') {
         return NextResponse.json({ ok: false, error: 'That value already exists' }, { status: 409 });
       }

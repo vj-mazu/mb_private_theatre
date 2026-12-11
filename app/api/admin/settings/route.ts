@@ -40,6 +40,10 @@ function checkLinks(body: any) {
     const c = Number(body.booking.slot_cutoff_minutes);
     if (!Number.isFinite(c) || c < 0 || c > 180) throw new HttpError(400, 'Slot cutoff minutes must be between 0 and 180');
   }
+  if (body?.booking?.max_months_ahead !== undefined) {
+    const n = Number(body.booking.max_months_ahead);
+    if (!Number.isInteger(n) || n < 1 || n > 24) throw new HttpError(400, 'Booking months ahead must be between 1 and 24');
+  }
   if (body?.payment?.advance_amount !== undefined) {
     const a = Number(body.payment.advance_amount);
     if (!Number.isFinite(a) || a < 0 || a > 50000) throw new HttpError(400, 'Advance amount must be between ₹0 and ₹50,000');

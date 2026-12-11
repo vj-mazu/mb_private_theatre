@@ -118,8 +118,8 @@ export function CrudManager({ config, onChange }: { config: CrudConfig; onChange
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   {!config.editOnly && 'is_active' in row && <Toggle checked={!!row.is_active} onChange={() => toggleActive(row)} />}
-                  <button onClick={() => setDraft({ ...row })} className="rounded-lg p-2 text-navy-soft transition hover:bg-cream-deep hover:text-navy" aria-label="Edit"><Pencil className="h-4 w-4" /></button>
-                  {!config.editOnly && <button onClick={() => remove(row)} className="rounded-lg p-2 text-navy-soft transition hover:bg-red-50 hover:text-red-600" aria-label="Delete"><Trash2 className="h-4 w-4" /></button>}
+                  <button onClick={() => setDraft({ ...row })} className="rounded-lg p-3 sm:p-2 text-navy-soft transition hover:bg-cream-deep hover:text-navy" aria-label="Edit"><Pencil className="h-4 w-4" /></button>
+                  {!config.editOnly && <button onClick={() => remove(row)} className="rounded-lg p-3 sm:p-2 text-navy-soft transition hover:bg-red-50 hover:text-red-600" aria-label="Delete"><Trash2 className="h-4 w-4" /></button>}
                 </div>
               </div>
             </motion.div>

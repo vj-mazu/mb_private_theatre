@@ -55,8 +55,8 @@ export default function StaffPage() {
             <div className="flex items-center gap-2">
               <Badge tone={u.role === 'admin' ? 'sky' : 'slate'}>{u.role}</Badge>
               {!u.is_active && <Badge tone="red">Disabled</Badge>}
-              <button onClick={() => setDraft({ ...u, password: '' })} className="rounded-lg p-2 text-navy-soft hover:bg-cream-deep" aria-label="Edit"><Pencil className="h-4 w-4" /></button>
-              <button onClick={() => remove(u)} className="rounded-lg p-2 text-navy-soft hover:bg-red-50 hover:text-red-600" aria-label="Delete"><Trash2 className="h-4 w-4" /></button>
+              <button onClick={() => setDraft({ ...u, password: '' })} className="rounded-lg p-3 sm:p-2 text-navy-soft hover:bg-cream-deep" aria-label="Edit"><Pencil className="h-4 w-4" /></button>
+              <button onClick={() => remove(u)} className="rounded-lg p-3 sm:p-2 text-navy-soft hover:bg-red-50 hover:text-red-600" aria-label="Delete"><Trash2 className="h-4 w-4" /></button>
             </div>
           </div>
         ))}

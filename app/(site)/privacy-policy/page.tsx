@@ -1,9 +1,6 @@
+import { pageMeta } from '@/lib/seo';
 
-export const metadata = {
-  title: 'Privacy Policy',
-  description: 'How Movie Bash handles your customer information, booking data, and communication preferences.',
-  alternates: { canonical: '/privacy-policy' },
-};
+export const metadata = pageMeta('Privacy Policy', 'How Movie Bash handles your customer information, booking data, and communication preferences.', '/privacy-policy');
 
 export default function PrivacyPolicyPage() {
   return (

@@ -35,9 +35,9 @@ function Line({ label, value }: { label: string; value: string }) {
 export function Counter({ value, min, max, onChange }: { value: number; min: number; max: number; onChange: (n: number) => void }) {
   return (
     <div className="flex items-center gap-1 rounded-xl border border-line bg-white p-1">
-      <button onClick={() => onChange(Math.max(min, value - 1))} disabled={value <= min} className="flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-cream-deep disabled:opacity-30" aria-label="Decrease"><Minus className="h-4 w-4" /></button>
+      <button onClick={() => onChange(Math.max(min, value - 1))} disabled={value <= min} className="flex h-10 w-10 items-center justify-center rounded-lg transition sm:h-8 sm:w-8 hover:bg-cream-deep disabled:opacity-30" aria-label="Decrease"><Minus className="h-4 w-4" /></button>
       <span className="w-8 text-center font-semibold tabular-nums">{value}</span>
-      <button onClick={() => onChange(Math.min(max, value + 1))} disabled={value >= max} className="flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-cream-deep disabled:opacity-30" aria-label="Increase"><Plus className="h-4 w-4" /></button>
+      <button onClick={() => onChange(Math.min(max, value + 1))} disabled={value >= max} className="flex h-10 w-10 items-center justify-center rounded-lg transition sm:h-8 sm:w-8 hover:bg-cream-deep disabled:opacity-30" aria-label="Increase"><Plus className="h-4 w-4" /></button>
     </div>
   );
 }

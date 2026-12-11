@@ -323,3 +323,15 @@ test('the same person can book a slot with extra time and then the short slot af
   // ...but not the same slot twice.
   await assert.rejects(m.createBooking(roomForm(r, { ...same, slot_id: r.seven }), CUSTOMER), /just booked/);
 });
+
+test('bookings open only 6 months ahead (admin can change it); an unreal date is refused', { skip }, async () => {
+  const far = addDays(todayIST(), 200);
+  await assert.rejects(m.createBooking(form({ booking_date: far }), CUSTOMER), /next 6 months/);
+  await assert.rejects(m.createBooking(form({ booking_date: far }), STAFF), /next 6 months/);
+  await assert.rejects(m.createBooking(form({ booking_date: '2027-02-30' }), CUSTOMER), /valid date/);
+  const kept = await m.createBooking(form({ slot_id: fx.other, booking_date: addDays(todayIST(), 20) }), STAFF);
+  // A booking already further ahead than the limit can still be edited while its date stays the same.
+  await db.q('UPDATE bookings SET booking_date=$2 WHERE id=$1', [kept.id, far]);
+  await m.updateBooking(kept.id, form({ slot_id: fx.other, booking_date: far }), STAFF);
+  await assert.rejects(m.updateBooking(kept.id, form({ slot_id: fx.other, booking_date: addDays(far, 1) }), STAFF), /next 6 months/);
+});

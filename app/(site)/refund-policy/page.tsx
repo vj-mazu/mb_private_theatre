@@ -1,11 +1,8 @@
+import { pageMeta } from '@/lib/seo';
 import { REFUND_POLICY } from '@/lib/terms';
 
 
-export const metadata = {
-  title: 'Refund & Cancellation Policy',
-  description: 'Movie Bash cancellation, refund and rescheduling policy: inform us at least 72 hours before your booking.',
-  alternates: { canonical: '/refund-policy' },
-};
+export const metadata = pageMeta('Refund & Cancellation Policy', 'Movie Bash cancellation, refund and rescheduling policy: inform us at least 72 hours before your booking.', '/refund-policy');
 
 export default function RefundPolicyPage() {
   return (

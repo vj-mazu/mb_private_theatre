@@ -39,7 +39,7 @@ export default function CatalogPage() {
         { key: 'map_url', label: 'Google Maps link', type: 'text', half: true },
         { key: 'sort_order', label: 'Display order', type: 'number', half: true },
         { key: 'image_url', label: 'Photo', type: 'image' },
-        { key: 'visit_notes', label: '"Good to know" lines for this branch', type: 'list', hint: 'Shown on the ticket and WhatsApp. Leave empty to use the website-wide list (Settings).' },
+        { key: 'visit_notes', label: '"Good to know" lines for this branch', type: 'list', hint: 'Shown on the ticket. Leave empty to use the website-wide list (Settings).' },
       ],
     },
     Theatres: {

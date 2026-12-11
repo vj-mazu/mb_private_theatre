@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  addMonths,
+  isRealDate,
   addonForBranch,
   addonItem,
   shortPackagePrice,
@@ -14,8 +16,7 @@ import {
   isValidPhone,
   phoneDigits,
   slotLabel,
-  slotStartMs,
-} from '../lib/booking-rules.ts';
+  slotStartMs, policyRefund } from '../lib/booking-rules.ts';
 
 test('phoneDigits and isValidPhone handle Indian mobile formats', () => {
   assert.equal(phoneDigits('+91 99029-23656'), '9902923656');
@@ -111,4 +112,22 @@ test('addonForBranch: own price / pack prices at a branch, normal price elsewher
   assert.equal(addonForBranch(bouquet, 1).price, 399);
   assert.equal(addonForBranch({ ...bouquet, branch_prices: { 2: { price: '' } } }, 2).price, 399, 'blank = normal price');
   assert.equal(addonForBranch({ id: 9, name: 'X', price: 10 }, 2).price, 10);
+});
+
+test('only real calendar dates are accepted', () => {
+  assert.equal(isRealDate('2028-02-29'), true);
+  for (const bad of ['2027-02-29', '2027-02-30', '2026-99-99', '2026-1-1', '']) assert.equal(isRealDate(bad), false, bad);
+});
+
+test('adding months stops at the end of a shorter month', () => {
+  assert.equal(addMonths('2026-12-10', 6), '2027-06-10');
+  assert.equal(addMonths('2026-08-31', 6), '2027-02-28');
+  assert.equal(addMonths('2026-11-30', 3), '2027-02-28');
+});
+
+test('refund by policy: all of it 72 hours or more before the slot, nothing later', () => {
+  const now = Date.parse('2026-12-10T18:30:00+05:30');
+  assert.equal(policyRefund('2026-12-13', '6:30 PM – 8:30 PM', 500, now), 500);
+  assert.equal(policyRefund('2026-12-13', '6:00 PM – 8:00 PM', 500, now), 0);
+  assert.equal(policyRefund('2026-12-13', '12:30 AM – 2:30 AM', 500, now), 0);
 });

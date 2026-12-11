@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { PageHeader } from '@/components/admin/AdminShell';
-import { Button, Empty, Input, Select, api, cn } from '@/components/ui';
+import { Button, Empty, Select, api, cn } from '@/components/ui';
 import { PAYMENT_METHODS, SOURCES, addDays, formatDate, inr, todayIST } from '@/lib/booking-rules';
 
 function presets() {
@@ -57,9 +57,9 @@ export default function RevenuePage() {
       <div className="card mb-6 flex flex-wrap items-center gap-2 p-3">
         {Object.keys(ranges).map((k) => (
           <button key={k} onClick={() => { setPreset(k); setRange(ranges[k]); }}
-            className={cn('rounded-lg px-3 py-1.5 text-sm font-medium transition-colors', preset === k ? 'bg-navy text-cream' : 'text-navy-soft hover:bg-cream-deep')}>{k}</button>
+            className={cn('rounded-lg px-3 py-2.5 text-sm font-medium sm:py-1.5 transition-colors', preset === k ? 'bg-navy text-cream' : 'text-navy-soft hover:bg-cream-deep')}>{k}</button>
         ))}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <DateInput className="h-9 w-auto" value={from} onChange={(e) => { setPreset(''); setRange([e.target.value, to]); }} />
           <span className="text-sm text-navy-soft">to</span>
           <DateInput className="h-9 w-auto" value={to} onChange={(e) => { setPreset(''); setRange([from, e.target.value]); }} />

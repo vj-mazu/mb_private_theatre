@@ -404,3 +404,5 @@ ALTER TABLE theatres ADD COLUMN IF NOT EXISTS custom_guests INTEGER;
 ALTER TABLE branches ADD COLUMN IF NOT EXISTS visit_notes JSONB NOT NULL DEFAULT '[]';
 -- Optional age or anniversary number of the special person, e.g. "25".
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS age_number TEXT NOT NULL DEFAULT '';
+-- Money returned to the guest when a booking is cancelled (entered by staff; sent in the WhatsApp message).
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_amount INTEGER NOT NULL DEFAULT 0;

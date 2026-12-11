@@ -24,7 +24,36 @@
   }
 }
 
+/* Phones and tablets. */
+@media (pointer: coarse) {
+  /* iPhone zooms the page when a field with text under 16px gets focus. */
+  input, select, textarea { font-size: 16px !important; }
+  button, a, [role='button'], [role='switch'] { touch-action: manipulation; }
+}
+
+/* Installed to the home screen: no browser-style bounce. In a normal tab, pull-to-refresh stays. */
+@media (display-mode: standalone) {
+  body { overscroll-behavior-y: none; }
+}
+
+/* Height of the bottom tab bar, so full-screen sections and pop-ups stay above it. */
+:root { --tabbar-h: 0px; }
+@media (max-width: 1023px) {
+  :root:has([data-tabbar]) { --tabbar-h: calc(60px + env(safe-area-inset-bottom)); }
+}
+/* Browsers without :has() get the same space everywhere. */
+@supports not selector(:has(a)) {
+  @media (max-width: 1023px) { :root { --tabbar-h: calc(60px + env(safe-area-inset-bottom)); } }
+}
+
 @layer components {
+  .tab-bar {
+    @apply fixed inset-x-0 bottom-0 z-30 border-t border-line bg-cream-card/95 backdrop-blur;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .tab-item {
+    @apply relative flex h-[60px] w-full select-none flex-col items-center justify-center gap-1 text-[11px] font-semibold text-navy-soft transition-transform active:scale-95;
+  }
   .container-page {
     @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
   }
@@ -110,7 +139,7 @@
 }
 
 @media print {
-  [data-site-chrome], body > footer, footer, a[aria-label='Chat on WhatsApp'], [role='dialog'] {
+  [data-site-chrome], [data-tabbar], body > footer, footer, a[aria-label='Chat on WhatsApp'], [role='dialog'] {
     display: none !important;
   }
   html, body {

@@ -6,7 +6,7 @@ import { dayMinutes } from '../booking-rules';
 export interface Settings {
   business: { name: string; phone: string; whatsapp: string; email: string; instagram: string; facebook: string; youtube: string };
   payment: { upi_id: string; payee_name: string; advance_amount: number };
-  booking: { slot_cutoff_minutes: number; hold_minutes: number };
+  booking: { slot_cutoff_minutes: number; hold_minutes: number; max_months_ahead: number };
   hero: { title: string; subtitle: string; images: string[] };
   announcement: { enabled: boolean; text: string };
   stats: { rating: number; reviews: number; celebrations: number };
@@ -22,7 +22,7 @@ interface CustomPackage { enabled: boolean; tagline: string; includes: string[];
 export const DEFAULT_SETTINGS: Settings = {
   business: { name: 'Movie Bash', phone: '', whatsapp: '', email: '', instagram: '', facebook: '', youtube: '' },
   payment: { upi_id: '', payee_name: 'Movie Bash', advance_amount: 500 },
-  booking: { slot_cutoff_minutes: 0, hold_minutes: 20 },
+  booking: { slot_cutoff_minutes: 0, hold_minutes: 20, max_months_ahead: 6 },
   hero: { title: 'Your private theatre for every celebration', subtitle: '', images: [] },
   announcement: { enabled: false, text: '' },
   stats: { rating: 5, reviews: 0, celebrations: 0 },

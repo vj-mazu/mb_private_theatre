@@ -21,7 +21,7 @@ const variants = {
   ghost: 'text-navy-soft hover:bg-cream-deep hover:text-navy',
   danger: 'bg-red-600 text-white hover:bg-red-700',
 };
-const sizes = { sm: 'h-8 px-3 text-xs gap-1.5', md: 'h-10 px-4 text-sm gap-2', lg: 'h-12 px-6 text-[15px] gap-2' };
+const sizes = { sm: 'h-10 px-3 text-xs gap-1.5 sm:h-8', md: 'h-11 px-4 text-sm gap-2 sm:h-10', lg: 'h-12 px-6 text-[15px] gap-2' };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = 'primary', size = 'md', loading, className, children, disabled, ...rest }, ref
@@ -47,11 +47,11 @@ const fieldBase =
   'w-full rounded-xl border border-line bg-white px-3.5 text-sm text-navy placeholder:text-navy-faint transition-colors duration-200 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:bg-cream-deep disabled:text-navy-soft';
 
 export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...p }, ref) {
-  return <input ref={ref} className={cn(fieldBase, 'h-10', className)} {...p} />;
+  return <input ref={ref} className={cn(fieldBase, 'h-11 sm:h-10', className)} {...p} />;
 });
 
 export const Select = forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, ...p }, ref) {
-  return <select ref={ref} className={cn(fieldBase, 'h-10 pr-8', className)} {...p} />;
+  return <select ref={ref} className={cn(fieldBase, 'h-11 pr-8 sm:h-10', className)} {...p} />;
 });
 
 export const Textarea = forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...p }, ref) {
@@ -74,9 +74,9 @@ export function Field({ label, hint, error, children, className, required }: {
 
 export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="inline-flex shrink-0 items-center gap-2 text-sm text-navy">
+    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="inline-flex min-h-10 shrink-0 items-center gap-2 text-sm text-navy sm:min-h-0">
       <span className={cn('relative h-6 w-10 shrink-0 rounded-full transition-colors duration-300 ease-smooth', checked ? 'bg-brand-500' : 'bg-line')}>
-        <span className={cn('absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-300 ease-smooth', checked ? 'translate-x-[18px]' : 'translate-x-0.5')} />
+        <span className={cn('absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-300 ease-smooth', checked ? 'translate-x-[18px]' : 'translate-x-0.5')} />
       </span>
       {label}
     </button>
@@ -116,16 +116,16 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }: {
           <motion.div className="absolute inset-0 bg-navy/30 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
           <motion.div
             role="dialog" aria-modal="true" aria-label={title}
-            className={cn('relative flex max-h-[92vh] w-full flex-col rounded-t-3xl glass-strong glass-glow-strong sm:rounded-3xl', width)}
+            className={cn('relative flex max-h-[92dvh] w-full flex-col rounded-t-3xl glass-strong glass-glow-strong sm:rounded-3xl', width)}
             initial={{ opacity: 0, y: 24, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: 0.98 }}
             transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
           >
             <div className="flex items-center justify-between border-b border-line px-5 py-4">
               <h2 className="font-sans text-base font-bold">{title}</h2>
-              <button onClick={onClose} className="rounded-lg p-1.5 text-navy-soft transition hover:bg-cream-deep hover:text-navy" aria-label="Close"><X className="h-5 w-5" /></button>
+              <button onClick={onClose} className="rounded-lg p-2.5 text-navy-soft transition hover:bg-cream-deep hover:text-navy sm:p-1.5" aria-label="Close"><X className="h-5 w-5" /></button>
             </div>
             <div className="flex-1 overflow-y-auto px-5 py-5">{children}</div>
-            {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+            {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">{footer}</div>}
           </motion.div>
         </div>
       )}
@@ -148,7 +148,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[60] flex flex-col items-center gap-2 px-4">
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--tabbar-h)+16px)] z-[60] flex flex-col items-center gap-2 px-4">
         <AnimatePresence>
           {items.map((t) => (
             <motion.div key={t.id} layout initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}

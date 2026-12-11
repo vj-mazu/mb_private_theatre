@@ -59,6 +59,14 @@ export function AdminShell({ user, children }: { user: { name: string; role: str
   const isActive = (href: string, exact?: boolean) =>
     exact ? pathname === href : pathname === href || (pathname.startsWith(href + '/') && !items.some((i) => i.href !== href && pathname.startsWith(i.href) && i.href.length > href.length));
 
+  // Phone tab bar: the screens used every day. Everything else is under "More".
+  const tabs = [
+    { href: '/admin', label: 'Home', icon: LayoutDashboard, exact: true },
+    { href: '/admin/bookings', label: 'Bookings', icon: CalendarCheck, badge: 'verify' as const },
+    { href: '/admin/bookings/new', label: 'New', icon: PlusCircle },
+    ...(user.role === 'admin' ? [{ href: '/admin/enquiries', label: 'Enquiries', icon: Inbox, badge: 'enquiries' as const }] : []),
+  ];
+
   async function logout() {
     await fetch('/api/admin/logout', { method: 'POST' });
     router.replace('/admin/login');
@@ -113,7 +121,7 @@ export function AdminShell({ user, children }: { user: { name: string; role: str
 
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-cream-card/90 px-4 backdrop-blur lg:hidden">
         <Logo className="h-8" />
-        <button onClick={() => setOpen(true)} className="rounded-lg p-2 hover:bg-cream-deep" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
+        <button onClick={() => setOpen(true)} className="rounded-lg p-2.5 hover:bg-cream-deep" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
       </header>
 
       <AnimatePresence>
@@ -129,17 +137,32 @@ export function AdminShell({ user, children }: { user: { name: string; role: str
         )}
       </AnimatePresence>
 
-      <main className="lg:pl-64">
+      <main className="pb-[var(--tabbar-h)] lg:pl-64">
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
           {pathname !== '/admin' && (
             <button onClick={() => (window.history.length > 1 ? router.back() : router.push(pathname.split('/').slice(0, -1).join('/') || '/admin'))}
-              className="group mb-4 inline-flex items-center gap-1.5 rounded-full border border-line bg-cream-card px-3 py-1.5 text-sm font-medium text-navy-soft transition hover:border-brand-300 hover:text-navy">
+              className="group mb-4 inline-flex items-center gap-1.5 rounded-full border border-line bg-cream-card px-3.5 py-2.5 text-sm font-medium text-navy-soft transition hover:border-brand-300 hover:text-navy">
               <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />Back
             </button>
           )}
           {children}
         </div>
       </main>
+
+      <nav data-tabbar aria-label="Quick tabs" className="tab-bar flex lg:hidden">
+        {tabs.map(({ href, label, icon: Icon, ...t }) => {
+          const active = isActive(href, 'exact' in t ? t.exact : false);
+          const count = 'badge' in t && t.badge ? badges[t.badge] : 0;
+          return (
+            <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={cn('tab-item flex-1', active && 'text-brand-700')}>
+              <Icon className="h-5 w-5" />
+              {label}
+              {count > 0 && <span className="absolute right-[18%] top-1.5 min-w-[18px] rounded-full bg-amber-500 px-1 text-center text-[10px] font-bold leading-[18px] text-white">{count}</span>}
+            </Link>
+          );
+        })}
+        <button type="button" onClick={() => setOpen(true)} className="tab-item flex-1"><Menu className="h-5 w-5" />More</button>
+      </nav>
     </div>
   );
 }

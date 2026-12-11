@@ -44,7 +44,7 @@ export default function Dashboard() {
       )}
 
       {(data?.verify?.length > 0 || data?.enquiries?.length > 0) && (
-        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
           {data.verify.length > 0 && (
             <section className="card border-amber-200 bg-amber-50/50 p-5">
               <div className="flex items-center justify-between">
@@ -82,7 +82,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-5">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-5">
         <section className={`card p-5 ${data?.role === 'staff' ? 'lg:col-span-5' : 'lg:col-span-3'}`}>
           <h2 className="font-sans text-sm font-bold">Today&apos;s schedule</h2>
           <div className="mt-4 space-y-2">

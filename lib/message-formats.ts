@@ -1,0 +1,147 @@
+/**
+ * The wording of every WhatsApp message. The same text is registered in Meta as the template (see
+ * docs/WHATSAPP_TEMPLATES.md, kept identical by tests/message-formats.test.ts) and sent as a plain
+ * message when no template name is set. {{n}} is the n-th variable.
+ */
+export const MESSAGE_FORMATS = {
+  confirmation: `🎟️ *BOOKING CONFIRMED* 🎬
+
+Hi {{1}},
+
+Thank you for choosing us! Your booking is confirmed. 😊
+
+🎫 *Booking Details*
+Ticket No: {{2}}
+Date: {{3}}
+Time: {{4}}
+Theatre: {{5}}
+Branch: {{6}}
+
+🎉 *Package Details*
+Package: {{7}}
+Inclusions: {{8}}
+Cake: {{9}}
+Add-ons: {{10}}
+
+💰 *Payment Summary*
+Total: {{11}}
+Advance Paid: {{12}}
+Balance Due: {{13}}
+
+🎟️ Ticket: {{14}}
+
+Please carry a valid ID proof.
+Team MovieBash 🍿`,
+  reschedule: `🔁 *YOUR BOOKING IS RESCHEDULED* 🎬
+
+Hi {{1}},
+
+Your booking has been rescheduled. Here are the new details. 😊
+
+🎫 *Booking Details*
+Ticket No: {{2}}
+New Date: {{3}}
+New Time: {{4}}
+Theatre: {{5}}
+Branch: {{6}}
+
+🎉 *Package Details*
+Package: {{7}}
+Inclusions: {{8}}
+Cake: {{9}}
+Add-ons: {{10}}
+
+💰 *Payment Summary*
+Total: {{11}}
+Advance Paid: {{12}}
+Balance Due: {{13}}
+
+🎟️ Ticket: {{14}}
+
+Please carry a valid ID proof.
+Team MovieBash 🍿`,
+  received: `⏳ *PAYMENT RECEIVED* 🎬
+
+Hi {{1}},
+
+We have received your payment screenshot. 😊
+
+🎫 *Booking Details*
+Ticket No: {{2}}
+Date: {{3}}
+Time: {{4}}
+Theatre: {{5}}
+Branch: {{6}}
+
+Our team is verifying your payment. You will receive a confirmation shortly.
+
+🔎 Check Status: {{7}}
+
+Team MovieBash 🍿`,
+  cancellation: `❌ *BOOKING CANCELLED*
+
+Hi {{1}},
+
+Your booking has been cancelled.
+
+Ticket No: {{2}}
+Date: {{3}}
+Branch: {{4}}
+
+💰 *Refund Details*
+Paid Amount: {{5}}
+Refund Amount: {{6}}
+Any refund amount will be sent to you by our team.
+
+For any help, please reply to this message or call us.
+
+Team MovieBash 🍿`,
+  reminder: `⏰ *BOOKING REMINDER* 🎬
+
+Hi {{1}},
+
+Your celebration with us is today! 🎉
+
+🎫 *Booking Details*
+Ticket No: {{2}}
+Time: {{3}}
+Theatre: {{4}}
+Branch: {{5}}
+
+💰 Balance Due: {{6}}
+
+Please carry a valid ID proof.
+Team MovieBash 🍿`,
+  admin_alert: `🔔 *PAYMENT TO VERIFY*
+
+Booking: {{1}}
+
+👤 *Guest Details*
+Name: {{2}}
+WhatsApp: {{3}}
+Occasion: {{4}}
+
+🎬 *Booking Details*
+When: {{5}}
+Theatre: {{6}}
+Branch: {{7}}
+Total: {{8}}
+
+Check the screenshot and confirm here: {{9}}
+
+MovieBash Team Alert`,
+  enquiry_alert: `📩 *NEW ENQUIRY*
+
+A guest is waiting to hear from the MovieBash team. Here are the details.
+
+Name: {{1}}
+Phone: {{2}}
+Details: {{3}}
+Message: {{4}}
+Branch: {{5}}
+
+Please contact them soon.
+MovieBash Team Alert`,
+} as const;
+
+export const fillMessage = (format: string, values: string[]) => format.replace(/\{\{(\d+)\}\}/g, (_, n) => values[Number(n) - 1] ?? '—');

@@ -10,7 +10,8 @@ import { BranchTabs } from '@/components/site/BranchTabs';
 import { PackageTicket, type BookPackage } from './PackageTicket';
 import { CakeWeight } from './CakeWeight';
 import { Counter, Summary, TheatrePreview } from './BookingParts';
-import { addDays, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, isValidPhone, phoneDigits, cakeCharge, computeQuote, durationLabel, formatDate, inr, isSlotExpired, shortPackagePrice, shortSlotDiscount, slotLabel, todayIST } from '@/lib/booking-rules';
+import { DateInput } from '@/components/DateInput';
+import { addDays, addMonths, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, isValidPhone, phoneDigits, cakeCharge, computeQuote, durationLabel, formatDate, inr, isSlotExpired, shortPackagePrice, shortSlotDiscount, slotLabel, todayIST } from '@/lib/booking-rules';
 
 const STEPS = ['Slot', 'Package', 'Cake & extras', 'Details'];
 
@@ -18,11 +19,12 @@ interface Props {
   catalog: { branches: any[]; theatres: any[]; packages: any[]; customPackage: { enabled: boolean; tagline: string; includes: string[]; image_url: string }; cakes: any[]; addons: any[]; occasions: any[] };
   coupons: any[];
   cutoffMinutes: number;
+  maxMonths: number;
   advance: number;
   initial: { branch?: string; theatre?: number; occasion?: string };
 }
 
-export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial }: Props) {
+export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, maxMonths, initial }: Props) {
   const router = useRouter();
   const { branches, theatres, packages, customPackage, cakes, occasions } = catalog;
 
@@ -137,7 +139,7 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
   // Coupon depends on the subtotal; drop it if the bill changes below its minimum.
   useEffect(() => { setCoupon(null); setCouponMsg(''); }, [packageId, theatreId, guests, extraHours, cakeId, cakeKg, picked]);
 
-  const dates = useMemo(() => Array.from({ length: 30 }, (_, i) => addDays(todayIST(), i)), []);
+  const dates = useMemo(() => Array.from({ length: 30 }, (_, i) => addDays(todayIST(), i)).filter((d) => d <= addMonths(todayIST(), maxMonths)), [maxMonths]);
 
   // Each step is a history entry, so the browser's Back button goes to the previous step instead of leaving the booking page.
   useEffect(() => {
@@ -247,7 +249,14 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, initial 
                   <BranchTabs branches={branches} value={branchId} onChange={(id) => { setBranchId(id); setTheatreId(null); setSlotId(null); }} />
 
                   <div>
-                    <h2 className="font-sans text-sm font-bold">Date</h2>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="font-sans text-sm font-bold">Date</h2>
+                      {/* The strip below shows the next 30 days; later dates are picked from the calendar. */}
+                      <label className="flex items-center gap-2 text-xs text-navy-soft">Later date
+                        <DateInput aria-label="Choose a later date" className="w-40" value={date} min={todayIST()} max={addMonths(todayIST(), maxMonths)}
+                          onChange={(e) => { const d = e.target.value; if (d >= todayIST() && d <= addMonths(todayIST(), maxMonths)) { setDate(d); setSlotId(null); } }} />
+                      </label>
+                    </div>
                     <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
                       {dates.map((d) => {
                         const active = d === date;

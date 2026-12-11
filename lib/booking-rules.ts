@@ -302,3 +302,28 @@ export function groupKidsVariants<T extends { name: string }>(items: T[]): { mai
   const mains = items.filter((p) => !items.some((m) => p.name === `Kids ${m.name}`));
   return mains.map((main) => ({ main, kids: items.find((p) => p.name === `Kids ${main.name}`) }));
 }
+
+/** True only for a real calendar date written YYYY-MM-DD (30 February is not one). */
+export function isRealDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const t = new Date(`${date}T00:00:00Z`);
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === date;
+}
+
+/** The same day `months` later, or the last day of that month if it is shorter (31 Aug + 6 = 28 Feb). */
+export function addMonths(date: string, months: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const lastDay = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + months, Math.min(d, lastDay))).toISOString().slice(0, 10);
+}
+
+/**
+ * Refund by the cancellation policy: everything paid when cancelled at least 72 hours before the slot,
+ * nothing after that. Staff can change the amount when cancelling. Times are Indian time.
+ */
+export function policyRefund(date: string, slotLabel: string, paid: number, now = Date.now()): number {
+  const m = /(\d{1,2}):(\d{2})\s*([AP]M)/i.exec(slotLabel);
+  const hour = m ? (Number(m[1]) % 12) + (m[3].toUpperCase() === 'PM' ? 12 : 0) : 0;
+  const start = Date.parse(`${date}T${String(hour).padStart(2, '0')}:${m ? m[2] : '00'}:00+05:30`);
+  return start - now >= 72 * 3600_000 ? paid : 0;
+}

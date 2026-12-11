@@ -1,3 +1,4 @@
+import { pageMeta } from '@/lib/seo';
 import { branchCalls } from '@/lib/contacts';
 import Image from '@/components/Img';
 import Link from 'next/link';
@@ -7,11 +8,7 @@ import { Reveal } from '@/components/site/Reveal';
 import { StoryCollage } from '@/components/site/StoryCollage';
 
 export const dynamic = 'force-dynamic';
-export const metadata = {
-  title: 'Our story',
-  description: 'How Movie Bash became a home for private celebrations in Bengaluru — two branches, private theatres, and thousands of birthdays, anniversaries and proposals.',
-  alternates: { canonical: '/our-story' },
-};
+export const metadata = pageMeta('Our story', 'How Movie Bash became a home for private celebrations in Bengaluru — two branches, private theatres, and thousands of birthdays, anniversaries and proposals.', '/our-story');
 
 const VALUES = [
   ['Completely private', 'Only your group in the room for the whole slot — no strangers, no cameras inside.'],

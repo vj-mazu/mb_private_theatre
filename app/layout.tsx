@@ -11,6 +11,7 @@ export const viewport: Viewport = {
   themeColor: '#FBF7EF',
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover', // lets the tab bar sit correctly above the iPhone home line
 };
 
 export const metadata: Metadata = {
@@ -27,22 +28,9 @@ export const metadata: Metadata = {
   keywords: ['private theatre Bangalore', 'private theatre Electronic City', 'private theatre BTM', 'birthday celebration theatre',
     'anniversary surprise Bangalore', 'couple theatre Bangalore', 'private movie screening Bengaluru', 'Movie Bash'],
   twitter: { card: 'summary_large_image', images: ['/images/og-image.jpg'] },
-  icons: { icon: [{ url: '/icon.svg', type: 'image/svg+xml' }, { url: '/favicon.ico', sizes: 'any' }] },
+  icons: { icon: [{ url: '/icon.svg', type: 'image/svg+xml' }, { url: '/favicon.ico', sizes: 'any' }], apple: '/icons/apple-touch-icon.png' },
+  appleWebApp: { capable: true, title: 'Movie Bash', statusBarStyle: 'default' },
   formatDetection: { telephone: true },
-};
-
-const jsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'EntertainmentBusiness',
-  name: 'Movie Bash',
-  url: SITE,
-  image: `${SITE}/images/hero-desktop.webp`,
-  telephone: process.env.NEXT_PUBLIC_BUSINESS_PHONE || '+919902923656',
-  priceRange: '₹₹',
-  address: [
-    { '@type': 'PostalAddress', streetAddress: '4th Floor, Srinivasam, Nagananthapura Main Road', addressLocality: 'Electronic City, Bengaluru', postalCode: '560100', addressCountry: 'IN' },
-    { '@type': 'PostalAddress', streetAddress: 'BTM Complex, 9th Main Rd, KEB Colony, New Gurappana Palya', addressLocality: 'BTM 1st Stage, Bengaluru', postalCode: '560029', addressCountry: 'IN' },
-  ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -50,7 +38,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${sans.variable} ${display.variable}`}>
       <body className="min-h-screen">
         {children}
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       </body>
     </html>
   );

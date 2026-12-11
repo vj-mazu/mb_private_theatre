@@ -46,7 +46,7 @@ export default function StaffReportPage() {
       <div className="card mb-5 flex flex-wrap items-center gap-3 p-3">
         <div className="inline-flex rounded-lg bg-cream-deep p-1">
           {(['day', 'month'] as const).map((k) => (
-            <button key={k} onClick={() => pick(k)} className={cn('rounded-md px-4 py-1.5 text-sm font-semibold transition-colors', by === k ? 'bg-navy text-cream' : 'text-navy-soft')}>{k === 'day' ? 'Daily' : 'Monthly'}</button>
+            <button key={k} onClick={() => pick(k)} className={cn('rounded-md px-4 py-2.5 text-sm font-semibold sm:py-1.5 transition-colors', by === k ? 'bg-navy text-cream' : 'text-navy-soft')}>{k === 'day' ? 'Daily' : 'Monthly'}</button>
           ))}
         </div>
         <DateInput className="w-auto" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} />

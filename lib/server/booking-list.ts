@@ -1,13 +1,12 @@
 import 'server-only';
 import { q } from './db';
+import { isRealDate } from '../booking-rules';
 import type { Session } from './auth';
 
 interface ListFilters {
   q?: string; status?: string; branch?: string; source?: string; from?: string; to?: string;
   page?: number; per?: number; deleted?: boolean; staff?: string;
 }
-
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function parseFilters(url: string): ListFilters {
   const sp = new URL(url).searchParams;
@@ -19,10 +18,10 @@ export function parseFilters(url: string): ListFilters {
     status: sp.get('status') || undefined,
     branch: /^\d+$/.test(rawBranch) ? rawBranch : undefined,
     source: sp.get('source') || undefined,
-    from: ISO_DATE.test(rawFrom) ? rawFrom : undefined,
-    to: ISO_DATE.test(rawTo) ? rawTo : undefined,
-    page: Math.max(1, Number(sp.get('page')) || 1),
-    per: Math.min(200, Math.max(10, Number(sp.get('per')) || 25)),
+    from: isRealDate(rawFrom) ? rawFrom : undefined,
+    to: isRealDate(rawTo) ? rawTo : undefined,
+    page: Math.min(100_000, Math.max(1, Math.floor(Number(sp.get('page')) || 1))),
+    per: Math.min(200, Math.max(10, Math.floor(Number(sp.get('per')) || 25))),
     deleted: sp.get('deleted') === '1',
     staff: sp.get('staff') || undefined,
   };
@@ -56,6 +55,9 @@ function where(f: ListFilters, s: Session) {
   return { sql: cond.join(' AND '), params };
 }
 
+/** Start time as HH:MM, so 9:30 AM sorts before 10:00 AM (the label text does not). */
+const START = "COALESCE(NULLIF(bk.slot_start,''), (SELECT s.start_time FROM slots s WHERE s.id=bk.slot_id))";
+
 const SELECT = `SELECT bk.id, bk.ref, bk.booking_date, bk.slot_label, bk.customer_name, bk.phone, bk.whatsapp, bk.special_person_name,
   bk.occasion, bk.age_number, bk.package_name, bk.guests, bk.extra_persons, bk.extra_hours, bk.cake_name, bk.items, bk.discount, bk.total, bk.amount_paid,
   bk.status, bk.source, bk.payment_screenshot, bk.notes, bk.created_at, bk.created_by, bk.branch_id, bk.theatre_id,
@@ -67,7 +69,7 @@ export async function listBookings(f: ListFilters, s: Session) {
   const per = f.per || 25;
   const offset = ((f.page || 1) - 1) * per;
   const [rows, [{ count }], [sums], [{ unpaid }]] = await Promise.all([
-    q(`${SELECT} WHERE ${w.sql} ORDER BY bk.booking_date DESC, bk.slot_label ASC, bk.id DESC LIMIT ${per} OFFSET ${offset}`, w.params),
+    q(`${SELECT} WHERE ${w.sql} ORDER BY bk.booking_date DESC, ${START} ASC, bk.id DESC LIMIT ${per} OFFSET ${offset}`, w.params),
     q<{ count: number }>(`SELECT count(*)::int AS count FROM bookings bk WHERE ${w.sql}`, w.params),
     q<any>(`SELECT COALESCE(sum(total),0)::int AS total, COALESCE(sum(amount_paid),0)::int AS paid FROM bookings bk WHERE ${w.sql} AND bk.status <> 'cancelled'`, w.params),
     q<{ unpaid: number }>(`SELECT count(*)::int AS unpaid FROM bookings bk WHERE NOT bk.is_deleted AND ${UNPAID}${s.role === 'staff' && s.branch_id ? ' AND bk.branch_id = $1' : ''}`, s.role === 'staff' && s.branch_id ? [s.branch_id] : []),
@@ -77,5 +79,5 @@ export async function listBookings(f: ListFilters, s: Session) {
 
 export async function exportBookings(f: ListFilters, s: Session) {
   const w = where(f, s);
-  return q(`${SELECT} WHERE ${w.sql} ORDER BY bk.booking_date DESC, bk.id DESC LIMIT 20000`, w.params);
+  return q(`${SELECT} WHERE ${w.sql} ORDER BY bk.booking_date DESC, ${START} ASC, bk.id DESC LIMIT 20000`, w.params);
 }

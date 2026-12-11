@@ -1,3 +1,4 @@
+import { pageMeta, jsonLd } from '@/lib/seo';
 import Image from '@/components/Img';
 import Link from 'next/link';
 import { MapPin, Phone, ArrowRight, MessageCircle } from 'lucide-react';
@@ -18,11 +19,7 @@ import { CakeMenu } from '@/components/site/CakeMenu';
 import { inr } from '@/lib/booking-rules';
 
 export const dynamic = 'force-dynamic';
-export const metadata = {
-  title: 'Private Theatre for Birthdays & Anniversaries in Bengaluru',
-  description: 'Celebrate in your own private theatre at Movie Bash, Electronic City & BTM 1st Stage. Decor, cake, fog entry and a big screen with a projector — book online in two minutes.',
-  alternates: { canonical: '/' },
-};
+export const metadata = pageMeta('Private Theatre for Birthdays & Anniversaries in Bengaluru', 'Celebrate in your own private theatre at Movie Bash, Electronic City & BTM 1st Stage. Decor, cake, fog entry and a big screen with a projector — book online in two minutes.', '/');
 
 const STEPS = [
   ['Pick your slot', 'Choose branch, theatre, date and time — live availability.'],
@@ -212,6 +209,12 @@ ${count} private ${count === 1 ? 'theatre' : 'theatres'} · pick a slot online i
       )}
 
       {/* ---------- FAQ ---------- */}
+      {faqs.length > 0 && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd({
+          '@context': 'https://schema.org', '@type': 'FAQPage',
+          mainEntity: faqs.map((f: any) => ({ '@type': 'Question', name: f.question, acceptedAnswer: { '@type': 'Answer', text: f.answer } })),
+        })} />
+      )}
       {faqs.length > 0 && (
         <section id="faq" className="scroll-mt-20 bg-cream-deep/50 py-24">
           <div className="container-page grid gap-12 md:grid-cols-[1fr_1.3fr] lg:grid-cols-[1fr_1.4fr]">

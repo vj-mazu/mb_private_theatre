@@ -27,7 +27,7 @@ export const GET = route(async () => {
       FROM bookings bk WHERE ${live}`, [today, monthStart]),
     q(`SELECT bk.id, bk.ref, bk.slot_label, bk.customer_name, bk.phone, bk.status, bk.total, bk.amount_paid, t.name AS theatre_name, br.name AS branch_name
        FROM bookings bk JOIN theatres t ON t.id=bk.theatre_id JOIN branches br ON br.id=bk.branch_id
-       WHERE bk.booking_date=$1 AND ${live} ORDER BY t.name, bk.slot_label`, [today]),
+       WHERE bk.booking_date=$1 AND ${live} ORDER BY t.name, COALESCE(NULLIF(bk.slot_start,''), (SELECT s.start_time FROM slots s WHERE s.id=bk.slot_id))`, [today]),
     q(`SELECT booking_date AS date, count(*)::int AS bookings, COALESCE(sum(amount_paid) FILTER (WHERE status='completed'),0)::int AS revenue
        FROM bookings bk WHERE ${live} AND booking_date BETWEEN $1 AND $2 GROUP BY booking_date ORDER BY booking_date`, [addDays(today, -13), today]),
     q(`SELECT bk.id, bk.ref, bk.booking_date, bk.slot_label, bk.customer_name, bk.phone, bk.total, bk.amount_paid, t.name AS theatre_name
@@ -35,7 +35,7 @@ export const GET = route(async () => {
        WHERE ${toVerify} AND NOT bk.is_deleted ${scope} ORDER BY bk.created_at LIMIT 6`),
     q(`SELECT bk.id, bk.ref, bk.booking_date, bk.slot_label, bk.customer_name, bk.total, bk.amount_paid, bk.status, t.name AS theatre_name
        FROM bookings bk JOIN theatres t ON t.id=bk.theatre_id
-       WHERE bk.booking_date > $1 AND ${live} AND bk.status IN ('confirmed','payment_review') ORDER BY bk.booking_date, bk.slot_label LIMIT 6`, [today]),
+       WHERE bk.booking_date > $1 AND ${live} AND bk.status IN ('confirmed','payment_review') ORDER BY bk.booking_date, COALESCE(NULLIF(bk.slot_start,''), (SELECT s.start_time FROM slots s WHERE s.id=bk.slot_id)) LIMIT 6`, [today]),
     s.role === 'admin'
       ? q("SELECT id, name, phone, occasion, preferred_date, created_at FROM enquiries WHERE status='new' ORDER BY created_at DESC LIMIT 4")
       : Promise.resolve([]),

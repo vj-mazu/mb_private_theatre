@@ -1,0 +1,190 @@
+# WhatsApp templates
+
+Create these in Meta → WhatsApp Manager → Message templates → Create. Category **Utility**, language **English**.
+Templates belong to one WhatsApp account, so a new sender number needs all of them again. Then put the name in the env
+variable and restart the site. Do not type `₹`: the site sends it.
+
+| # | Template name | Env variable | Variables | Sent when |
+|---|---|---|---|---|
+| 1 | `booking_confirmation` | `WHATSAPP_TEMPLATE_CONFIRMATION` | 14 | Booking confirmed |
+| 2 | `booking_reschedule` | `WHATSAPP_TEMPLATE_RESCHEDULE` | 14 | Date or slot changed |
+| 3 | `booking_received` | `WHATSAPP_TEMPLATE_RECEIVED` | 7 | Guest uploaded the payment screenshot |
+| 4 | `booking_cancellation` | `WHATSAPP_TEMPLATE_CANCELLATION` | 6 | Booking cancelled |
+| 5 | `booking_reminder` | `WHATSAPP_TEMPLATE_REMINDER` | 6 | Reminder on the day |
+| 6 | `admin_payment_alert` | `WHATSAPP_TEMPLATE_ADMIN_ALERT` | 9 | Team: payment to verify |
+| 7 | `enquiry_alert` | `WHATSAPP_TEMPLATE_ENQUIRY_ALERT` | 5 | Team: new enquiry or unpaid booking |
+
+Templates approved earlier (for example `bokking_confirmation` and `booking_*` with 10 variables) keep working until they are replaced.
+
+## 1. booking_confirmation (14)
+```
+🎟️ *BOOKING CONFIRMED* 🎬
+
+Hi {{1}},
+
+Thank you for choosing us! Your booking is confirmed. 😊
+
+🎫 *Booking Details*
+Ticket No: {{2}}
+Date: {{3}}
+Time: {{4}}
+Theatre: {{5}}
+Branch: {{6}}
+
+🎉 *Package Details*
+Package: {{7}}
+Inclusions: {{8}}
+Cake: {{9}}
+Add-ons: {{10}}
+
+💰 *Payment Summary*
+Total: {{11}}
+Advance Paid: {{12}}
+Balance Due: {{13}}
+
+🎟️ Ticket: {{14}}
+
+Please carry a valid ID proof.
+Team MovieBash 🍿
+```
+Samples: 1) Priya | 2) MBEC-ABC123 | 3) Sat, 12/12/2026 | 4) 6:30 PM - 8:30 PM | 5) Celebration Theater | 6) Electronic City | 7) Premium | 8) Decoration, 500 g cake, fog entry | 9) Black Forest | 10) Bouquet | 11) ₹2,999 | 12) ₹500 | 13) ₹2,499 | 14) https://moviebash.in/ticket/MBEC-ABC123
+
+## 2. booking_reschedule (14)
+```
+🔁 *YOUR BOOKING IS RESCHEDULED* 🎬
+
+Hi {{1}},
+
+Your booking has been rescheduled. Here are the new details. 😊
+
+🎫 *Booking Details*
+Ticket No: {{2}}
+New Date: {{3}}
+New Time: {{4}}
+Theatre: {{5}}
+Branch: {{6}}
+
+🎉 *Package Details*
+Package: {{7}}
+Inclusions: {{8}}
+Cake: {{9}}
+Add-ons: {{10}}
+
+💰 *Payment Summary*
+Total: {{11}}
+Advance Paid: {{12}}
+Balance Due: {{13}}
+
+🎟️ Ticket: {{14}}
+
+Please carry a valid ID proof.
+Team MovieBash 🍿
+```
+Samples: 1) Priya | 2) MBEC-ABC123 | 3) Sat, 12/12/2026 | 4) 6:30 PM - 8:30 PM | 5) Celebration Theater | 6) Electronic City | 7) Premium | 8) Decoration, 500 g cake, fog entry | 9) Black Forest | 10) Bouquet | 11) ₹2,999 | 12) ₹500 | 13) ₹2,499 | 14) https://moviebash.in/ticket/MBEC-ABC123
+
+## 3. booking_received (7)
+```
+⏳ *PAYMENT RECEIVED* 🎬
+
+Hi {{1}},
+
+We have received your payment screenshot. 😊
+
+🎫 *Booking Details*
+Ticket No: {{2}}
+Date: {{3}}
+Time: {{4}}
+Theatre: {{5}}
+Branch: {{6}}
+
+Our team is verifying your payment. You will receive a confirmation shortly.
+
+🔎 Check Status: {{7}}
+
+Team MovieBash 🍿
+```
+Samples: 1) Priya | 2) MBEC-ABC123 | 3) Sat, 12/12/2026 | 4) 6:30 PM - 8:30 PM | 5) Celebration Theater | 6) Electronic City | 7) https://moviebash.in/ticket/MBEC-ABC123
+
+## 4. booking_cancellation (6)
+```
+❌ *BOOKING CANCELLED*
+
+Hi {{1}},
+
+Your booking has been cancelled.
+
+Ticket No: {{2}}
+Date: {{3}}
+Branch: {{4}}
+
+💰 *Refund Details*
+Paid Amount: {{5}}
+Refund Amount: {{6}}
+Any refund amount will be sent to you by our team.
+
+For any help, please reply to this message or call us.
+
+Team MovieBash 🍿
+```
+Samples: 1) Priya | 2) MBEC-ABC123 | 3) Sat, 12/12/2026 | 4) Electronic City | 5) ₹500 | 6) ₹500
+
+## 5. booking_reminder (6)
+```
+⏰ *BOOKING REMINDER* 🎬
+
+Hi {{1}},
+
+Your celebration with us is today! 🎉
+
+🎫 *Booking Details*
+Ticket No: {{2}}
+Time: {{3}}
+Theatre: {{4}}
+Branch: {{5}}
+
+💰 Balance Due: {{6}}
+
+Please carry a valid ID proof.
+Team MovieBash 🍿
+```
+Samples: 1) Priya | 2) MBEC-ABC123 | 3) 6:30 PM - 8:30 PM | 4) Celebration Theater | 5) Electronic City | 6) ₹2,499
+
+## 6. admin_payment_alert (9)
+```
+🔔 *PAYMENT TO VERIFY*
+
+Booking: {{1}}
+
+👤 *Guest Details*
+Name: {{2}}
+WhatsApp: {{3}}
+Occasion: {{4}}
+
+🎬 *Booking Details*
+When: {{5}}
+Theatre: {{6}}
+Branch: {{7}}
+Total: {{8}}
+
+Check the screenshot and confirm here: {{9}}
+
+MovieBash Team Alert
+```
+Samples: 1) MBEC-ABC123 | 2) Priya | 3) +919876543210 | 4) Birthday Party | 5) Sat, 12/12/2026 · 6:30 PM - 8:30 PM | 6) Celebration Theater | 7) Electronic City | 8) ₹2,999 | 9) https://moviebash.in/admin/bookings/12
+
+## 7. enquiry_alert (5)
+```
+📩 *NEW ENQUIRY*
+
+A guest is waiting to hear from the MovieBash team. Here are the details.
+
+Name: {{1}}
+Phone: {{2}}
+Details: {{3}}
+Message: {{4}}
+Branch: {{5}}
+
+Please contact them soon.
+MovieBash Team Alert
+```
+Samples: 1) Priya | 2) +919876543210 | 3) Birthday, 12/12/2026 | 4) Do you have a room for 8 people? | 5) Electronic City

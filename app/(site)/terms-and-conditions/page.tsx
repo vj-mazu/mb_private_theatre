@@ -1,11 +1,8 @@
+import { pageMeta } from '@/lib/seo';
 import Link from 'next/link';
 import { TERMS } from '@/lib/terms';
 
-export const metadata = {
-  title: 'Terms & Conditions',
-  description: 'Terms and conditions for booking private theatres at Movie Bash Bengaluru (Electronic City & BTM 1st Stage).',
-  alternates: { canonical: '/terms-and-conditions' },
-};
+export const metadata = pageMeta('Terms & Conditions', 'Terms and conditions for booking private theatres at Movie Bash Bengaluru (Electronic City & BTM 1st Stage).', '/terms-and-conditions');
 
 export default function TermsPage() {
   return (

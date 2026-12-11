@@ -10,6 +10,9 @@ import { StatusBadge } from '@/components/admin/StatusBadge';
 import { Button, Input, Select, Empty, api, cn } from '@/components/ui';
 import { SOURCES, STATUS_META, addDays, formatDate, inr, todayIST } from '@/lib/booking-rules';
 
+const digits = (p: string) => String(p || '').replace(/\D/g, '').slice(-10);
+const followUp = (b: any) => `https://wa.me/91${digits(b.whatsapp || b.phone)}?text=${encodeURIComponent(`Hi ${b.customer_name}, this is Movie Bash. You were booking ${b.theatre_name} (${b.branch_name}) on ${formatDate(b.booking_date)}. Can we help you complete the booking?`)}`;
+
 export default function BookingsPage() {
   return <Suspense><Bookings /></Suspense>;
 }
@@ -66,7 +69,6 @@ function Bookings() {
     next.delete('page');
     router.replace(`/admin/bookings?${next}`, { scroll: false });
   }
-  const digits = (p: string) => String(p || '').replace(/\D/g, '').slice(-10);
   const pages = data?.total ? Math.ceil(data.total / data.per) : 1;
   const page = Number(sp.get('page') || 1);
   const whenTabs = [['today', 'Today'], ['tomorrow', 'Tomorrow'], ['upcoming', 'Upcoming'], ['past', 'Past'], ['all', 'All'], ['range', 'Dates']];
@@ -83,13 +85,13 @@ function Bookings() {
         <div className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1">
           {whenTabs.map(([k, label]) => (
             <button key={k} onClick={() => setParam('when', k)}
-              className={cn('whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-200',
+              className={cn('whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium sm:py-1.5 transition-colors duration-200',
                 when === k ? 'bg-navy text-cream' : 'text-navy-soft hover:bg-cream-deep')}>{label}</button>
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button onClick={() => showUnpaid(!unpaidTab)}
-            className={cn('inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-semibold transition-colors', unpaidTab ? 'border-amber-500 bg-amber-50 text-amber-800' : 'border-line text-navy hover:bg-cream-deep')}>
+            className={cn('inline-flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition-colors sm:py-1.5', unpaidTab ? 'border-amber-500 bg-amber-50 text-amber-800' : 'border-line text-navy hover:bg-cream-deep')}>
             Left without paying{data?.unpaid > 0 && <span className="rounded-full bg-amber-500 px-2 py-0.5 text-xs text-white">{data.unpaid}</span>}
           </button>
           <span className="text-xs text-navy-soft">{unpaidTab ? 'Guests who reached the payment page and did not pay (last 30 days). Call or message them.' : 'Guests who started a booking but did not pay'}</span>
@@ -132,7 +134,36 @@ function Bookings() {
       </div>
 
       <div className="card overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Phones: one card per booking. */}
+        <ul className="divide-y divide-line sm:hidden">
+          {!data && Array.from({ length: 4 }).map((_, i) => <li key={i} className="p-4"><div className="skeleton h-16" /></li>)}
+          {data?.rows?.map((b: any) => {
+            const due = b.total - b.amount_paid;
+            return (
+              <li key={b.id} className="bg-white">
+                <Link href={`/admin/bookings/${b.id}`} className="block px-4 py-3 active:bg-brand-50">
+                  <span className="flex items-start justify-between gap-3">
+                    <span className="min-w-0 truncate font-semibold">{b.customer_name}</span>
+                    <StatusBadge status={b.status} />
+                  </span>
+                  <span className="mt-1 block text-sm text-navy">{formatDate(b.booking_date, { day: 'numeric', month: 'short', weekday: 'short' })} · {b.slot_label}</span>
+                  <span className="block text-xs text-navy-soft">{b.theatre_name}, {b.branch_name} · {b.package_name} · {b.guests}p</span>
+                  <span className="mt-1 flex items-center justify-between gap-3 text-xs text-navy-soft">
+                    <span className="font-mono">{b.ref}</span>
+                    <span className="tabular-nums">{inr(b.total)}{due > 0 && b.status !== 'cancelled' && <b className="ml-2 text-amber-700">Due {inr(due)}</b>}</span>
+                  </span>
+                </Link>
+                {unpaidTab && (
+                  <p className="flex gap-2 px-4 pb-3">
+                    <a href={`tel:+91${digits(b.whatsapp || b.phone)}`} className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-line text-sm font-semibold"><Phone className="h-4 w-4" />Call</a>
+                    <a href={followUp(b)} target="_blank" rel="noreferrer" className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-line text-sm font-semibold"><MessageCircle className="h-4 w-4" />WhatsApp</a>
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="hidden overflow-x-auto sm:block">
           <table className="w-full min-w-[980px] text-left text-sm">
             <thead className="sticky top-0 bg-cream-deep/70 text-xs font-semibold text-navy-soft">
               <tr>
@@ -158,7 +189,7 @@ function Bookings() {
                     {(b.status === 'awaiting_payment' || b.status === 'cancelled') && b.status !== 'confirmed' && unpaidTab && (
                       <p className="mt-1 flex gap-1.5" onClick={(e) => e.stopPropagation()}>
                         <a href={`tel:+91${digits(b.whatsapp || b.phone)}`} className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-xs font-semibold hover:bg-cream-deep"><Phone className="h-3 w-3" />Call</a>
-                        <a href={`https://wa.me/91${digits(b.whatsapp || b.phone)}?text=${encodeURIComponent(`Hi ${b.customer_name}, this is Movie Bash. You were booking ${b.theatre_name} (${b.branch_name}) on ${formatDate(b.booking_date)}. Can we help you complete the booking?`)}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-xs font-semibold hover:bg-cream-deep"><MessageCircle className="h-3 w-3" />WhatsApp</a>
+                        <a href={followUp(b)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-xs font-semibold hover:bg-cream-deep"><MessageCircle className="h-3 w-3" />WhatsApp</a>
                       </p>
                     )}
                   </td>

@@ -8,8 +8,8 @@ import {
 import { StatusBadge } from '@/components/admin/StatusBadge';
 import { CloseBookingModal } from '@/components/admin/CloseBookingModal';
 import { PaymentModal, PaymentsCard } from '@/components/admin/PaymentsCard';
-import { Badge, Button, Field, Input, Modal, Select, Textarea, api, cn, useConfirm, useToast } from '@/components/ui';
-import { PAYMENT_METHODS, SOURCES, chargedQty, formatDate, formatStamp, inr } from '@/lib/booking-rules';
+import { Badge, Button, Field, Input, Modal, Textarea, api, cn, useConfirm, useToast } from '@/components/ui';
+import { SOURCES, chargedQty, formatDate, formatStamp, inr, policyRefund } from '@/lib/booking-rules';
 
 export default function BookingDetail({ params }: { params: { id: string } }) {
   const toast = useToast();
@@ -91,6 +91,7 @@ export default function BookingDetail({ params }: { params: { id: string } }) {
               <Item label="Entered by" value={`${b.created_by === 'customer' ? 'Customer (website)' : b.created_by} · ${formatStamp(b.created_at)}`} />
               {b.notes && <Item label="Notes" value={b.notes} wide />}
               {b.cancel_reason && <Item label="Cancel reason" value={b.cancel_reason} wide />}
+              {b.status === 'cancelled' && b.amount_paid > 0 && <Item label="Refund" value={`${inr(b.refund_amount || 0)} of ${inr(b.amount_paid)} paid`} />}
             </dl>
             {b.theatre_image && (
               <figure className="shrink-0 sm:w-56">
@@ -162,7 +163,9 @@ export default function BookingDetail({ params }: { params: { id: string } }) {
       <PaymentModal open={modal === 'advance'} onClose={() => setModal('')} busy={busy} title="Advance received" hint="Amount the guest paid to confirm the slot"
         initial={{ amount: d.advanceDefault || 500, method: 'upi', note: '' }}
         onSubmit={(p) => act({ action: 'confirm', advance: p.amount, method: p.method, note: p.note }, 'Booking confirmed')} />
-      <CancelModal open={modal === 'cancel'} onClose={() => setModal('')} busy={busy} onSubmit={(reason) => act({ action: 'cancel', reason }, 'Booking cancelled')} />
+      <CancelModal open={modal === 'cancel'} onClose={() => setModal('')} busy={busy} paid={b.amount_paid}
+        suggested={policyRefund(String(b.booking_date).slice(0, 10), b.slot_label, b.amount_paid)}
+        onSubmit={(reason, refund) => act({ action: 'cancel', reason, refund }, 'Booking cancelled')} />
       <CloseBookingModal open={modal === 'close'} onClose={() => setModal('')} booking={b} input={d.input} onDone={() => { setModal(''); toast('Booking completed'); load(); }} />
       <WhatsAppModal open={modal === 'whatsapp'} onClose={() => setModal('')} busy={busy} messages={d.messages} waLink={d.waLink}
         onSend={(kind, text) => act({ action: 'whatsapp', kind, text }, 'WhatsApp message sent')} />
@@ -202,15 +205,24 @@ function BillRow({ label, value, strong, zeroLabel }: { label: string; value: nu
   );
 }
 
-function CancelModal({ open, onClose, busy, onSubmit }: { open: boolean; onClose: () => void; busy: boolean; onSubmit: (reason: string) => void }) {
+function CancelModal({ open, onClose, busy, paid, suggested, onSubmit }: {
+  open: boolean; onClose: () => void; busy: boolean; paid: number; suggested: number; onSubmit: (reason: string, refund: number) => void;
+}) {
   const [reason, setReason] = useState('');
-  useEffect(() => { if (open) setReason(''); }, [open]);
+  const [refund, setRefund] = useState(0);
+  useEffect(() => { if (open) { setReason(''); setRefund(suggested); } }, [open, suggested]);
   return (
     <Modal open={open} onClose={onClose} title="Cancel booking" size="sm"
-      footer={<><Button variant="secondary" onClick={onClose}>Keep booking</Button><Button variant="danger" loading={busy} onClick={() => onSubmit(reason)}>Cancel booking</Button></>}>
-      <Field label="Reason" hint="The slot becomes free again and the guest is informed on WhatsApp.">
-        <Textarea value={reason} onChange={(e) => setReason(e.target.value)} />
-      </Field>
+      footer={<><Button variant="secondary" onClick={onClose}>Keep booking</Button><Button variant="danger" loading={busy} onClick={() => onSubmit(reason, refund)}>Cancel booking</Button></>}>
+      <div className="space-y-4">
+        <Field label="Reason" hint="The slot becomes free again and the guest is informed on WhatsApp.">
+          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        <Field label={`Refund amount (₹) · paid ${inr(paid)}`} hint="Filled by the policy: full refund 72 hours or more before the slot, otherwise nothing. Send the money yourself.">
+          <Input inputMode="numeric" value={refund} disabled={paid <= 0} onFocus={(e) => e.target.select()}
+            onChange={(e) => setRefund(Math.min(paid, Number(e.target.value.replace(/\D/g, '')) || 0))} />
+        </Field>
+      </div>
     </Modal>
   );
 }

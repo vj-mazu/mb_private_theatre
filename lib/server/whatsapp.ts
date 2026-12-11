@@ -1,7 +1,7 @@
 import 'server-only';
 import { q } from './db';
-import { formatDate, inr, visitNotes } from '../booking-rules';
-import { getSettings } from './catalog';
+import { formatDate, inr } from '../booking-rules';
+import { MESSAGE_FORMATS, fillMessage } from '../message-formats';
 
 /**
  * Official Meta WhatsApp Cloud API.
@@ -12,13 +12,11 @@ import { getSettings } from './catalog';
  *   WHATSAPP_API_VERSION      optional, default v21.0
  *   WHATSAPP_TEMPLATE_LANG    optional, default en
  *   WHATSAPP_TEMPLATE_<KIND>  optional approved template name per kind
- *                             (CONFIRMATION, RECEIVED, RESCHEDULE, CANCELLATION, REMINDER).
- *                             Template body variables, in order:
- *                             {{1}} name {{2}} ref {{3}} date {{4}} time {{5}} theatre
- *                             {{6}} branch {{7}} total {{8}} paid {{9}} balance {{10}} ticket link
+ *                             (CONFIRMATION, RECEIVED, RESCHEDULE, CANCELLATION, REMINDER, ADMIN_ALERT, ENQUIRY_ALERT).
+ *                             The variables each template takes are listed in docs/WHATSAPP_TEMPLATES.md.
  *   WHATSAPP_ADMIN_NUMBER     optional, gets an alert when a guest uploads a payment screenshot (and for each enquiry)
  *
- * Without a template, a plain text message is sent. Meta only delivers plain text
+ * Without a template, the same wording is sent as plain text. Meta only delivers plain text
  * inside the 24-hour customer service window, so templates are recommended.
  */
 
@@ -37,50 +35,11 @@ function normalizePhone(phone: string): string {
 
 interface BookingForMessage {
   id: number; ref: string; customer_name: string; phone: string; whatsapp: string; booking_date: string; slot_label: string;
-  theatre_name: string; branch_name: string; branch_address?: string; map_url?: string; branch_phone?: string;
-  total: number; amount_paid: number; discount?: number; special_person_name?: string; occasion?: string; package_name?: string;
-  extra_persons?: number; extra_hours?: number; extra_hour_amount?: number; cake_name?: string; package_includes?: string[]; items?: { kind: string; name: string; price: number; qty: number; included?: number; entry?: boolean }[];
-  source?: string; payment_method?: string; visit_notes?: string[]; branch_notes?: unknown; age_number?: string;
+  theatre_name: string; branch_name: string; total: number; amount_paid: number; refund_amount?: number;
+  special_person_name?: string; occasion?: string; package_name?: string; extra_persons?: number; extra_hours?: number;
+  cake_name?: string; package_includes?: string[]; items?: { kind: string; name: string; qty: number; entry?: boolean }[];
 }
 
-const SOURCE_LABEL: Record<string, string> = { website: 'Website', whatsapp: 'WhatsApp', walkin: 'Walk-in', phone: 'Phone call', instagram: 'Instagram', other: 'Other' };
-const METHOD_LABEL: Record<string, string> = { upi: 'UPI', cash: 'Cash', card: 'Card', bank: 'Bank transfer' };
-
-/** The booking sheet in the business's standard order (used for confirmation / reschedule / ticket). */
-function bookingSheet(b: BookingForMessage): string {
-  const items = b.items || [];
-  const entry = items.find((i) => i.entry)?.name;
-  const addons = items.filter((i) => i.kind === 'addon' && !i.entry).map((i) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''}${i.included ? ' (incl.)' : ''}`).join(', ');
-  const custom = items.filter((i) => i.kind === 'custom').map((i) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''} – ${inr(i.price * i.qty)}`).join(', ');
-  const lines = [
-    `🎟️ *Ticket No:* ${b.ref}`,
-    '',
-    `*Special person's name:* ${b.special_person_name || b.customer_name}`,
-    `*WhatsApp number:* ${b.whatsapp || b.phone}`,
-    `*Occasion:* ${b.occasion || '—'}`,
-    ...(b.age_number ? [`*Age / Anniversary number:* ${b.age_number}`] : []),
-    `*Branch:* ${b.branch_name}`,
-    `*Private theatre:* ${b.theatre_name}`,
-    `*Timings:* ${formatDate(b.booking_date)} · ${b.slot_label}`,
-    `*Package or custom:* ${b.package_name || 'Custom'}`,
-    ...(b.package_includes?.length ? [`*Package includes:* ${b.package_includes.join(', ')}`] : []),
-    ...(entry ? [`*Free entry chosen:* ${entry}`] : []),
-    `*Extra persons:* ${b.extra_persons || 0}`,
-    ...(b.extra_hours ? [`*Extra hours:* ${b.extra_hours} (${inr(b.extra_hour_amount || 0)})`] : []),
-    `*Cake flavour:* ${b.cake_name || '—'}`,
-    `*Extra add-ons (charged):* ${addons || '—'}`,
-    ...(custom ? [`*Extras:* ${custom}`] : []),
-    `*Discount:* ${inr(b.discount || 0)}`,
-    '',
-    `*Total amount:* ${inr(b.total)}`,
-    `*Advance:* ${inr(b.amount_paid)}`,
-    `*Balance:* ${inr(b.total - b.amount_paid)}`,
-    '',
-    `*Payment type:* ${METHOD_LABEL[b.payment_method || ''] || b.payment_method || 'UPI'}`,
-    `*Booking:* ${SOURCE_LABEL[b.source || ''] || b.source || 'Website'}`,
-  ];
-  return lines.join('\n');
-}
 
 function ticketUrl(ref: string) {
   const base = (process.env.NEXT_PUBLIC_APP_URL || 'https://moviebash.in').replace(/\/$/, '');
@@ -92,14 +51,6 @@ function adminBookingUrl(id: number) {
   return `${base}/admin/bookings/${id}`;
 }
 
-/** {{1}}..{{8}} of the WHATSAPP_TEMPLATE_ADMIN_ALERT template (see DEPLOYMENT.md). */
-function adminParams(b: BookingForMessage) {
-  return [
-    b.ref, b.special_person_name || b.customer_name, `+${normalizePhone(b.whatsapp || b.phone)}`, b.occasion || '—',
-    `${formatDate(b.booking_date)} · ${b.slot_label}`, `${b.theatre_name}, ${b.branch_name}`, inr(b.total), adminBookingUrl(b.id),
-  ];
-}
-
 function params(b: BookingForMessage) {
   return [
     b.customer_name, b.ref, formatDate(b.booking_date), b.slot_label, b.theatre_name, b.branch_name,
@@ -107,58 +58,62 @@ function params(b: BookingForMessage) {
   ];
 }
 
+/** Meta limits the whole message to 1024 characters, so long lists are cut at a clean point. */
+const shortList = (list: string[], max: number) => {
+  const text = list.join(', ');
+  return text.length <= max ? text || '—' : `${text.slice(0, text.lastIndexOf(', ', max))} and more (see ticket)`;
+};
+
+/** Confirmation / reschedule with the package details (14 variables). */
+function detailedParams(b: BookingForMessage) {
+  const [name, ref, date, time, theatre, branch, total, paid, balance, link] = params(b);
+  const items = b.items || [];
+  const entry = items.find((i) => i.entry)?.name;
+  const extras = [
+    ...items.filter((i) => !i.entry && (i.kind === 'addon' || i.kind === 'custom')).map((i) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''}`),
+    ...(b.extra_hours ? [`${b.extra_hours} extra hour(s)`] : []),
+  ];
+  const pack = `${b.package_name || 'Custom'}${b.extra_persons ? ` (+${b.extra_persons} extra person)` : ''}`;
+  const includes = [...(b.package_includes || []), ...(entry ? [`Free entry: ${entry}`] : [])];
+  return [
+    name.slice(0, 40), ref, date, time, theatre, branch, pack, shortList(includes, 180), b.cake_name || '—',
+    shortList(extras, 90), total, paid, balance, link,
+  ];
+}
+
 /**
- * Variables sent to each approved template, in order. Each template must have exactly this many {{n}} (see DEPLOYMENT.md).
- * confirmation 10 · received 7 · reschedule 7 · cancellation 3 · reminder 6 · admin_alert 8
+ * Variable layouts to try for a booking message, newest first. The next one is used only when Meta says the
+ * approved template has a different number of {{n}}: the later ones are for templates approved earlier.
+ * The current layouts are listed in docs/WHATSAPP_TEMPLATES.md.
  */
-export function templateParams(kind: MessageKind, b: BookingForMessage): string[] {
-  const p = params(b); // name, ref, date, time, theatre, branch, total, paid, balance, link
+function templateLayouts(kind: MessageKind, b: BookingForMessage): string[][] {
+  const full = params(b);
+  const [name, ref, date, time, theatre, branch, total, , balance, link] = full;
   switch (kind) {
-    case 'admin_alert': return adminParams(b);
-    case 'received': case 'reschedule': return [p[0], p[1], p[2], p[3], p[4], p[5], p[9]];
-    case 'cancellation': return [p[0], p[1], p[2]];
-    case 'reminder': return [p[0], p[1], p[3], p[4], p[5], p[8]];
-    default: return p;
-  }
-}
-
-export function composeText(kind: MessageKind, b: BookingForMessage): string {
-  const [name, ref, date, time, theatre, branch, total, , balance, link] = params(b);
-  const details = `*Booking ID:* ${ref}\n*Date:* ${date}\n*Time:* ${time}\n*Theatre:* ${theatre}, ${branch}`;
-  const location = `\n\n📍 *${branch}*${b.branch_address ? `\n${b.branch_address}` : ''}${b.map_url ? `\nMap: ${b.map_url}` : ''}${b.branch_phone ? `\n📞 Helpline: ${b.branch_phone}` : ''}`;
-  const notes = b.visit_notes?.length ? `\n\n*Good to know*\n${b.visit_notes.map((n) => `• ${n}`).join('\n')}` : '';
-  switch (kind) {
-    case 'received':
-      return `Hi ${name}, we received your payment screenshot.\n\n⏳ *Status: Pending*\nOur team is checking your payment. You will get another message once your booking is confirmed.\n\n${details}${location}\n\nCheck status: ${link}`;
-    case 'confirmation':
-      return `Hi ${name}, your Movie Bash booking is confirmed 🎉\n\n${bookingSheet(b)}${location}${notes}\n\nView / download ticket: ${link}`;
-    case 'reschedule':
-      return `Hi ${name}, your Movie Bash booking has been rescheduled ✅\n\n${bookingSheet(b)}${location}${notes}\n\nView / download ticket: ${link}`;
-    case 'cancellation':
-      return `Hi ${name}, your Movie Bash booking ${ref} for ${date} has been cancelled. Contact us for any help.`;
-    case 'reminder':
-      return `Hi ${name}, a reminder of your celebration at Movie Bash today 🎬\n\n${details}${location}${notes}\n\nBalance to pay: ${balance}`;
-    case 'admin_alert':
+    case 'confirmation': return [detailedParams(b), full];
+    case 'reschedule': return [detailedParams(b), [name, ref, date, time, theatre, branch, link], full];
+    case 'received': return [[name, ref, date, time, theatre, branch, link], full];
+    case 'cancellation': return [[name, ref, date, branch, inr(b.amount_paid), inr(b.refund_amount || 0)], [name, ref, date], full];
+    case 'reminder': return [[name, ref, time, theatre, branch, balance], full];
+    case 'admin_alert': {
+      const guest = b.special_person_name || b.customer_name;
+      const phone = `+${normalizePhone(b.whatsapp || b.phone)}`;
+      const when = `${date} · ${time}`;
       return [
-        `🔔 *Payment to verify* · ${ref}`,
-        '',
-        `*Special person:* ${b.special_person_name || name}`,
-        `*WhatsApp:* +${normalizePhone(b.whatsapp || b.phone)}`,
-        `*Occasion:* ${b.occasion || '—'}`,
-        `*When:* ${date} · ${time}`,
-        `*Room:* ${theatre}, ${branch}`,
-        `*Package:* ${b.package_name || 'Custom'}`,
-        `*Total:* ${total}`,
-        '',
-        'The guest uploaded the advance payment screenshot and is waiting. Check it and confirm:',
-        adminBookingUrl(b.id),
-      ].join('\n');
-    default:
-      return '';
+        [ref, guest, phone, b.occasion || '—', when, theatre, branch, total, adminBookingUrl(b.id)],
+        [ref, guest, phone, b.occasion || '—', when, `${theatre}, ${branch}`, total, adminBookingUrl(b.id)],
+      ];
+    }
+    default: return [full];
   }
 }
 
-async function callApi(payload: Record<string, unknown>): Promise<{ ok: boolean; id?: string; error?: string }> {
+/** The message as plain text, in the same wording as the template ('' for custom messages). */
+export function composeText(kind: MessageKind, b: BookingForMessage): string {
+  return kind === 'custom' ? '' : fillMessage(MESSAGE_FORMATS[kind as keyof typeof MESSAGE_FORMATS], templateLayouts(kind, b)[0]);
+}
+
+async function callApi(payload: Record<string, unknown>): Promise<{ ok: boolean; id?: string; error?: string; code?: number }> {
   const version = process.env.WHATSAPP_API_VERSION || 'v21.0';
   try {
     const res = await fetch(`https://graph.facebook.com/${version}/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
@@ -168,7 +123,7 @@ async function callApi(payload: Record<string, unknown>): Promise<{ ok: boolean;
       cache: 'no-store',
     });
     const json: any = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: json?.error?.message || `HTTP ${res.status}` };
+    if (!res.ok) return { ok: false, error: json?.error?.message || `HTTP ${res.status}`, code: json?.error?.code };
     return { ok: true, id: json?.messages?.[0]?.id };
   } catch (err: any) {
     return { ok: false, error: err?.message || 'Network error' };
@@ -179,12 +134,12 @@ async function callApi(payload: Record<string, unknown>): Promise<{ ok: boolean;
 const cleanVar = (t: unknown) => String(t).replace(/\s*[\r\n\t]+\s*/g, ' · ').replace(/ {2,}/g, ' ').trim().slice(0, 900) || '—';
 
 /** Sends a WhatsApp message and records it in whatsapp_messages. Never throws. */
-export async function sendWhatsApp(opts: { to: string; kind: MessageKind; booking?: BookingForMessage; text?: string; vars?: string[] }) {
+export async function sendWhatsApp(opts: { to: string; kind: MessageKind; booking?: BookingForMessage; text?: string; vars?: string[]; branch?: string }) {
   const to = normalizePhone(opts.to);
-  if (opts.booking && !opts.booking.visit_notes && ['confirmation', 'reminder', 'reschedule'].includes(opts.kind)) {
-    opts = { ...opts, booking: { ...opts.booking, visit_notes: visitNotes(opts.booking.branch_notes, (await getSettings().catch(() => null))?.visit.notes ?? []) } };
-  }
-  const text = opts.text || (opts.booking ? composeText(opts.kind, opts.booking) : '');
+  // Enquiry alerts also carry the branch ('—' when the guest chose none).
+  const enquiry = opts.vars && [...opts.vars.map((v) => v.slice(0, 550)), opts.branch || '—'];
+  const text = opts.booking ? opts.text || composeText(opts.kind, opts.booking)
+    : enquiry ? fillMessage(MESSAGE_FORMATS.enquiry_alert, enquiry) : opts.text || '';
   const template = process.env[`WHATSAPP_TEMPLATE_${opts.kind.toUpperCase()}`];
 
   let status = 'not_configured';
@@ -192,20 +147,32 @@ export async function sendWhatsApp(opts: { to: string; kind: MessageKind; bookin
   let error = 'WhatsApp API is not configured (WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID).';
 
   if (whatsappConfigured() && to.length >= 11 && text) {
-    const vars = opts.booking ? templateParams(opts.kind, opts.booking) : opts.vars;
-    const result = template && vars
-      ? await callApi({
-          to, type: 'template',
-          template: {
-            name: template,
-            language: { code: process.env.WHATSAPP_TEMPLATE_LANG || 'en' },
-            components: [{ type: 'body', parameters: vars.map((t) => ({ type: 'text', text: cleanVar(t) })) }],
-          },
-        })
-      : await callApi({ to, type: 'text', text: { preview_url: true, body: text } });
+    const layouts = opts.booking ? templateLayouts(opts.kind, opts.booking) : enquiry && opts.vars ? [enquiry, opts.vars] : [];
+    const sendTemplate = (values: string[]) => callApi({
+      to, type: 'template',
+      template: {
+        name: template,
+        language: { code: process.env.WHATSAPP_TEMPLATE_LANG || 'en' },
+        components: [{ type: 'body', parameters: values.map((t) => ({ type: 'text', text: cleanVar(t) })) }],
+      },
+    });
+    const sendText = () => callApi({ to, type: 'text', text: { preview_url: true, body: text } });
+    const isTeamAlert = opts.kind === 'admin_alert' || opts.kind === 'enquiry_alert';
+    let result = template && layouts.length ? await sendTemplate(layouts[0]) : await sendText();
+    // 132000 = wrong variable count: the approved template uses another layout.
+    for (const values of layouts.slice(1)) {
+      if (!template || result.code !== 132000) break;
+      result = await sendTemplate(values);
+    }
+    // A missing or unapproved alert template still gets through if the team number wrote to us in the last 24 hours.
+    let templateError = '';
+    if (template && layouts.length && !result.ok && isTeamAlert) {
+      templateError = `Template "${template}": ${result.error}. Sent as plain text.`;
+      result = await sendText();
+    }
     status = result.ok ? 'sent' : 'failed';
     providerId = result.id || '';
-    error = result.error || '';
+    error = result.error || templateError;
   } else if (to.length < 11) {
     status = 'failed';
     error = 'Invalid phone number';

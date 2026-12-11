@@ -1,12 +1,13 @@
 import { z } from 'zod';
+import { isRealDate } from '@/lib/booking-rules';
 import { q } from '@/lib/server/db';
 import { ok, route, requireStaff } from '@/lib/server/api';
 
 export const dynamic = 'force-dynamic';
 
 const schema = z.object({
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  from: z.string().refine(isRealDate, 'Choose a valid date'),
+  to: z.string().refine(isRealDate, 'Choose a valid date'),
   by: z.enum(['day', 'month']).default('day'),
 });
 

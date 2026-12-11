@@ -42,6 +42,11 @@ export default function SettingsPage() {
         </Card>
 
         <Card title="Booking rules">
+          <Field label="How many months ahead can be booked" hint="1 to 24. Applies to website and admin bookings.">
+            <Input inputMode="numeric" value={s.booking.max_months_ahead}
+              onChange={(e) => upd('booking', 'max_months_ahead', num(e.target.value))}
+              onBlur={() => upd('booking', 'max_months_ahead', Math.min(24, Math.max(1, Number(s.booking.max_months_ahead) || 6)))} />
+          </Field>
           <Field label="Close a slot this many minutes after it starts" hint="Website customers cannot book a slot after this. 0 = closes at start time.">
             <Input inputMode="numeric" value={s.booking.slot_cutoff_minutes} onChange={(e) => upd('booking', 'slot_cutoff_minutes', num(e.target.value))} />
           </Field>
