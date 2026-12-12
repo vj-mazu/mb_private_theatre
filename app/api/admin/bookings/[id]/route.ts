@@ -87,8 +87,8 @@ export const POST = route(async (req: Request, { params }: Ctx) => {
         }
         await q("UPDATE bookings SET status='confirmed', updated_at=now(), hold_expires_at=NULL WHERE id=$1", [b.id], c);
       });
-      await recordEvent(b.id, s.name, 'status_confirmed', {});
-      const fresh = await getBooking({ id: b.id });
+      // The history entry and the booking lookup do not depend on each other, so they run together.
+      const [, fresh] = await Promise.all([recordEvent(b.id, s.name, 'status_confirmed', {}), getBooking({ id: b.id })]);
       const wa = await sendWhatsApp({ to: fresh.whatsapp || fresh.phone, kind: 'confirmation', booking: fresh });
       return ok({ whatsapp: wa.status });
     }

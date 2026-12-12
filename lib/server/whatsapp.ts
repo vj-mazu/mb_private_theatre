@@ -121,6 +121,7 @@ async function callApi(payload: Record<string, unknown>): Promise<{ ok: boolean;
       headers: { Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ messaging_product: 'whatsapp', ...payload }),
       cache: 'no-store',
+      signal: AbortSignal.timeout(12_000), // never let a slow Meta call hold the booking request
     });
     const json: any = await res.json().catch(() => ({}));
     if (!res.ok) return { ok: false, error: json?.error?.message || `HTTP ${res.status}`, code: json?.error?.code };

@@ -391,8 +391,10 @@ export async function getBooking(where: { id?: number; ref?: string }) {
 }
 
 export async function recordEvent(bookingId: number, actor: string, action: string, details: unknown = {}) {
-  await q('INSERT INTO booking_events (booking_id, actor, action, details) VALUES ($1,$2,$3,$4)', [bookingId, actor, action, JSON.stringify(details)]);
-  await audit(actor, action, 'booking', bookingId, details);
+  await Promise.all([
+    q('INSERT INTO booking_events (booking_id, actor, action, details) VALUES ($1,$2,$3,$4)', [bookingId, actor, action, JSON.stringify(details)]),
+    audit(actor, action, 'booking', bookingId, details),
+  ]);
 }
 
 /** Converts a stored booking back into form input (used by edit + close). */

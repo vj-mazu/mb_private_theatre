@@ -21,11 +21,12 @@ export const POST = route(async (req: Request, { params }: { params: { ref: stri
      FROM (SELECT id, status FROM bookings WHERE id=$1 FOR UPDATE) old
      WHERE b.id=old.id AND old.status IN ('awaiting_payment','payment_review') RETURNING old.status AS was`, [booking.id, url]);
   if (!updated) throw new HttpError(409, 'This booking can no longer accept a payment screenshot');
-  await recordEvent(booking.id, 'customer', 'payment_uploaded', { screenshot: url });
-
   // The guest is told once that the booking is pending (the confirmation follows when staff approve it),
   // and the venue is alerted to verify. A replaced screenshot only alerts the venue.
-  const fresh = await getBooking({ id: booking.id });
+  const [, fresh] = await Promise.all([
+    recordEvent(booking.id, 'customer', 'payment_uploaded', { screenshot: url }),
+    getBooking({ id: booking.id }),
+  ]);
   if (fresh) {
     await Promise.all([
       updated.was === 'awaiting_payment' ? sendWhatsApp({ to: fresh.whatsapp || fresh.phone, kind: 'received', booking: fresh }) : null,
