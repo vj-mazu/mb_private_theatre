@@ -1,7 +1,7 @@
 import 'server-only';
 import { getBooking } from './bookings';
 
-/** Public view of a booking (shown on the ticket page; no internal notes, masked phone). */
+/** Public view of a booking (shown on the ticket page; no internal notes). */
 export async function getTicket(ref: string) {
   if (!/^[A-Z0-9-]{6,40}$/i.test(ref)) return null;
   const b = await getBooking({ ref: ref.toUpperCase() });
@@ -10,7 +10,7 @@ export async function getTicket(ref: string) {
     ref: b.ref,
     status: b.status as string,
     customer_name: b.customer_name as string,
-    phone_masked: `••••••${String(b.phone).slice(-4)}`,
+    phone: String(b.phone),
     special_person_name: b.special_person_name as string,
     occasion: b.occasion as string,
     age_number: (b.age_number || '') as string,

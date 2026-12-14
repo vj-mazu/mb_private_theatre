@@ -173,7 +173,11 @@ export async function sendWhatsApp(opts: { to: string; kind: MessageKind; bookin
     }
     status = result.ok ? 'sent' : 'failed';
     providerId = result.id || '';
-    error = result.error || templateError;
+    // A refused template names itself in the log, so a name or language mismatch is visible at once.
+    const lang = process.env.WHATSAPP_TEMPLATE_LANG || 'en';
+    error = !result.ok && template && layouts.length && !templateError
+      ? `Template "${template}" (language ${lang}): ${result.error}`
+      : result.error || templateError;
   } else if (to.length < 11) {
     status = 'failed';
     error = 'Invalid phone number';

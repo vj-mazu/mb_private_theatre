@@ -247,7 +247,7 @@ function TicketCard({ t, notes, advance }: { t: Ticket; notes: string[]; advance
               {t.package_includes.length > 0 && <TItem label={`Included in ${t.package_name}`} value={t.package_includes.join(' · ')} wide />}
               {t.items.some((i: any) => i.entry) && <TItem label="Free entry chosen" value={t.items.filter((i: any) => i.entry).map((i) => i.name).join(', ')} wide />}
               {t.items.some((i: any) => !i.entry) && <TItem label="Extra add-ons" value={t.items.filter((i: any) => !i.entry).map((i) => `${i.name}${i.qty > 1 ? ` × ${i.qty}` : ''}`).join(', ')} wide />}
-              <TItem label="Booked by" value={`${t.customer_name} · ${t.phone_masked}`} wide />
+              <TItem label="Booked by" value={`${t.customer_name} · ${t.phone}`} wide />
             </dl>
           </div>
           <div className="flex flex-col items-center justify-start gap-2 sm:border-l sm:border-dashed sm:border-line sm:pl-6">

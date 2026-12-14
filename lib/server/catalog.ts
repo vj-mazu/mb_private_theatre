@@ -35,12 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
     image_url: '',
   },
   visit: {
-    notes: [
-      'Please arrive 10 minutes before your slot',
-      'Dedicated parking at Electronic City only (none at BTM 1st Stage)',
-      'Outside food is allowed · alcohol and smoking are not',
-      'Carry a valid ID for the booking name',
-    ],
+    notes: ['Carry a valid ID for the booking name'],
   },
 };
 

@@ -426,6 +426,11 @@ async function ensureContent(client) {
   // BTM's own menu (owner, Dec 2026). Must run after the steps above that create packages and room photos.
   await once(client, 'btm_menu_dec2026', () => btmMenu(client));
   await once(client, 'btm_custom_800_dec2026', () => btmCustomAndNote(client));
+  // Owner (Dec 2026): the website-wide "Good to know" list on tickets is one line. Only the untouched old default is replaced.
+  await once(client, 'visit_notes_one_line_dec2026', () => client.query(
+    `UPDATE settings SET value = jsonb_set(value, '{notes}', $1::jsonb)
+     WHERE key='visit' AND value::text LIKE '%Please arrive 10 minutes before your slot%'`,
+    [JSON.stringify(['Carry a valid ID for the booking name'])]));
   await once(client, 'btm_extra_hour_500_photo_dec2026', () => btmExtraHourAndPhoto(client));
   // BTM Special's cover (the first BTM room's photo) so its card is not blank in Admin; a photo set there is kept.
   await once(client, 'btm_special_cover', () => client.query(`UPDATE packages SET image_url = COALESCE((SELECT t.image_url FROM theatres t
