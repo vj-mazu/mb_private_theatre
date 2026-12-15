@@ -1,7 +1,8 @@
 import 'server-only';
 import { q } from './db';
-import { formatDate, inr } from '../booking-rules';
+import { chargedQty, formatDate, inr, type BookingItem } from '../booking-rules';
 import { MESSAGE_FORMATS, fillMessage } from '../message-formats';
+import { ticketPath } from './ticket-key';
 
 /**
  * Official Meta WhatsApp Cloud API.
@@ -12,7 +13,7 @@ import { MESSAGE_FORMATS, fillMessage } from '../message-formats';
  *   WHATSAPP_API_VERSION      optional, default v21.0
  *   WHATSAPP_TEMPLATE_LANG    optional, default en
  *   WHATSAPP_TEMPLATE_<KIND>  optional approved template name per kind
- *                             (CONFIRMATION, RECEIVED, RESCHEDULE, CANCELLATION, REMINDER, ADMIN_ALERT, ENQUIRY_ALERT).
+ *                             (CONFIRMATION, RECEIVED, RESCHEDULE, CANCELLATION, REMINDER, COMPLETED, ADMIN_ALERT, ENQUIRY_ALERT).
  *                             The variables each template takes are listed in docs/WHATSAPP_TEMPLATES.md.
  *   WHATSAPP_ADMIN_NUMBER     optional, gets an alert when a guest uploads a payment screenshot (and for each enquiry)
  *
@@ -20,7 +21,7 @@ import { MESSAGE_FORMATS, fillMessage } from '../message-formats';
  * inside the 24-hour customer service window, so templates are recommended.
  */
 
-export type MessageKind = 'confirmation' | 'received' | 'reschedule' | 'cancellation' | 'reminder' | 'custom' | 'admin_alert' | 'enquiry_alert';
+export type MessageKind = 'confirmation' | 'received' | 'reschedule' | 'cancellation' | 'reminder' | 'completed' | 'custom' | 'admin_alert' | 'enquiry_alert';
 
 export function whatsappConfigured() {
   return Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
@@ -35,15 +36,15 @@ function normalizePhone(phone: string): string {
 
 interface BookingForMessage {
   id: number; ref: string; customer_name: string; phone: string; whatsapp: string; booking_date: string; slot_label: string;
-  theatre_name: string; branch_name: string; total: number; amount_paid: number; refund_amount?: number;
+  theatre_name: string; branch_name: string; total: number; amount_paid: number; refund_amount?: number; discount?: number; extra_hour_amount?: number; cake_amount?: number;
   special_person_name?: string; occasion?: string; package_name?: string; extra_persons?: number; extra_hours?: number;
-  cake_name?: string; package_includes?: string[]; items?: { kind: string; name: string; qty: number; entry?: boolean }[];
+  cake_name?: string; package_includes?: string[]; items?: BookingItem[];
 }
 
 
 function ticketUrl(ref: string) {
   const base = (process.env.NEXT_PUBLIC_APP_URL || 'https://moviebash.in').replace(/\/$/, '');
-  return `${base}/ticket/${ref}`;
+  return `${base}${ticketPath(ref)}`;
 }
 
 function adminBookingUrl(id: number) {
@@ -58,6 +59,9 @@ function params(b: BookingForMessage) {
   ];
 }
 
+/** The cake with what it costs when the guest pays for it (a bigger or extra cake); a cake in the package shows no price. */
+const cakeText = (b: BookingForMessage) => b.cake_name ? `${b.cake_name}${Number(b.cake_amount) > 0 ? ` ${inr(Number(b.cake_amount))}` : ''}` : '—';
+
 /** Meta limits the whole message to 1024 characters, so long lists are cut at a clean point. */
 const shortList = (list: string[], max: number) => {
   const text = list.join(', ');
@@ -68,16 +72,34 @@ const shortList = (list: string[], max: number) => {
 function detailedParams(b: BookingForMessage) {
   const [name, ref, date, time, theatre, branch, total, paid, balance, link] = params(b);
   const items = b.items || [];
+  const discount = Number(b.discount) || 0;
   const entry = items.find((i) => i.entry)?.name;
   const extras = [
-    ...items.filter((i) => !i.entry && (i.kind === 'addon' || i.kind === 'custom')).map((i) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''}`),
+    ...items.filter((i) => !i.entry && (i.kind === 'addon' || i.kind === 'custom')).map((i) =>
+      `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''}${i.kind === 'custom' && i.price > 0 ? ` ${inr(i.price * chargedQty(i))}` : ''}`),
     ...(b.extra_hours ? [`${b.extra_hours} extra hour(s)`] : []),
   ];
   const pack = `${b.package_name || 'Custom'}${b.extra_persons ? ` (+${b.extra_persons} extra person)` : ''}`;
   const includes = [...(b.package_includes || []), ...(entry ? [`Free entry: ${entry}`] : [])];
   return [
-    name.slice(0, 40), ref, date, time, theatre, branch, pack, shortList(includes, 180), b.cake_name || '—',
-    shortList(extras, 90), total, paid, balance, link,
+    name.slice(0, 40), ref, date, time, theatre, branch, pack, shortList(includes, 180), cakeText(b),
+    shortList(extras, 90), discount > 0 ? `${total} (after ${inr(discount)} discount)` : total, paid, balance, link,
+  ];
+}
+
+/** Final bill when a booking is closed: every extra added on the day, with its price, then discount, total, paid and balance. */
+function completedParams(b: BookingForMessage) {
+  const [name, ref, date, time, theatre, branch, total, paid, balance, link] = params(b);
+  const lines = (b.items || []).map((i) => {
+    const amount = Math.max(0, Math.round(i.price || 0)) * chargedQty(i);
+    return `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''}${amount > 0 ? ` ${inr(amount)}` : ''}`;
+  });
+  if (b.extra_hours) lines.push(`${b.extra_hours} extra hour(s)${b.extra_hour_amount ? ` ${inr(b.extra_hour_amount)}` : ''}`);
+  const discount = Number(b.discount) || 0;
+  const pack = `${b.package_name || 'Custom'}${b.extra_persons ? ` (+${b.extra_persons} extra person)` : ''}`;
+  return [
+    name.slice(0, 40), ref, date, time, theatre, branch, pack, cakeText(b), shortList(lines, 330),
+    discount > 0 ? inr(discount) : 'None', total, paid, balance, link,
   ];
 }
 
@@ -91,6 +113,7 @@ function templateLayouts(kind: MessageKind, b: BookingForMessage): string[][] {
   const [name, ref, date, time, theatre, branch, total, , balance, link] = full;
   switch (kind) {
     case 'confirmation': return [detailedParams(b), full];
+    case 'completed': return [completedParams(b)];
     case 'reschedule': return [detailedParams(b), [name, ref, date, time, theatre, branch, link], full];
     case 'received': return [[name, ref, date, time, theatre, branch, link], full];
     case 'cancellation': return [[name, ref, date, branch, inr(b.amount_paid), inr(b.refund_amount || 0)], [name, ref, date], full];
@@ -194,4 +217,19 @@ export async function sendWhatsApp(opts: { to: string; kind: MessageKind; bookin
 /** wa.me link with the same text, used as a manual fallback in admin. */
 export function waLink(to: string, text: string) {
   return `https://wa.me/${normalizePhone(to)}?text=${encodeURIComponent(text)}`;
+}
+
+/**
+ * Confirmation to the guest, plus the same message to the admin number so the team has every confirmed booking in WhatsApp.
+ * The admin copy uses the same approved template (no new template needed) and is skipped when the admin is the guest.
+ */
+export async function sendConfirmation(booking: BookingForMessage) {
+  const guestTo = booking.whatsapp || booking.phone;
+  const adminTo = process.env.WHATSAPP_ADMIN_NUMBER || '';
+  const copy = adminTo && normalizePhone(adminTo) !== normalizePhone(guestTo);
+  const [guest] = await Promise.all([
+    sendWhatsApp({ to: guestTo, kind: 'confirmation', booking }),
+    copy ? sendWhatsApp({ to: adminTo, kind: 'confirmation', booking }) : null,
+  ]);
+  return guest;
 }

@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { one, q, tx } from '@/lib/server/db';
 import { addPayment, changePayment, bookingToInput, getBooking, recordEvent, setStatus, updateBooking } from '@/lib/server/bookings';
 import { getSettings } from '@/lib/server/catalog';
-import { composeText, sendWhatsApp, waLink, type MessageKind } from '@/lib/server/whatsapp';
+import { ticketPath } from '@/lib/server/ticket-key';
+import { composeText, sendConfirmation, sendWhatsApp, waLink, type MessageKind } from '@/lib/server/whatsapp';
 import { ok, route, requireStaff, HttpError } from '@/lib/server/api';
 import type { Session } from '@/lib/server/auth';
 
@@ -30,7 +31,7 @@ export const GET = route(async (_req: Request, { params }: Ctx) => {
     q('SELECT * FROM booking_events WHERE booking_id=$1 ORDER BY created_at DESC', [b.id]),
     q('SELECT id, kind, status, error, created_at FROM whatsapp_messages WHERE booking_id=$1 ORDER BY created_at DESC', [b.id]),
   ]);
-  return ok({ booking: b, input: bookingToInput(b), payments, events, messages, waLink: waLink(b.whatsapp || b.phone, composeText('confirmation', b)), role: s.role, advanceDefault: (await getSettings()).payment.advance_amount });
+  return ok({ booking: b, ticketPath: ticketPath(b.ref), input: bookingToInput(b), payments, events, messages, waLink: waLink(b.whatsapp || b.phone, composeText('confirmation', b)), role: s.role, advanceDefault: (await getSettings()).payment.advance_amount });
 });
 
 /** Full edit (also used for reschedule). */
@@ -62,7 +63,7 @@ const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('reopen') }),
   z.object({ action: z.literal('delete') }),
   z.object({ action: z.literal('restore') }),
-  z.object({ action: z.literal('whatsapp'), kind: z.enum(['confirmation', 'reminder', 'reschedule', 'cancellation', 'custom']), text: z.string().optional() }),
+  z.object({ action: z.literal('whatsapp'), kind: z.enum(['confirmation', 'reminder', 'reschedule', 'cancellation', 'completed', 'custom']), text: z.string().optional() }),
 ]);
 
 export const POST = route(async (req: Request, { params }: Ctx) => {
@@ -89,7 +90,7 @@ export const POST = route(async (req: Request, { params }: Ctx) => {
       });
       // The history entry and the booking lookup do not depend on each other, so they run together.
       const [, fresh] = await Promise.all([recordEvent(b.id, s.name, 'status_confirmed', {}), getBooking({ id: b.id })]);
-      const wa = await sendWhatsApp({ to: fresh.whatsapp || fresh.phone, kind: 'confirmation', booking: fresh });
+      const wa = await sendConfirmation(fresh);
       return ok({ whatsapp: wa.status });
     }
     case 'payment':
@@ -122,7 +123,10 @@ export const POST = route(async (req: Request, { params }: Ctx) => {
       await updateBooking(b.id, input, staffActor);
       if (body.final_amount > 0) await addPayment(b.id, body.final_amount, body.method, 'Final payment on completion', s.name);
       await setStatus(b.id, 'completed', s.name);
-      return ok();
+      // The final bill: everything added on the day, the discount, the total and what was paid.
+      const done = await getBooking({ id: b.id });
+      const wa = await sendWhatsApp({ to: done.whatsapp || done.phone, kind: 'completed', booking: done });
+      return ok({ whatsapp: wa.status });
     }
     case 'cancel': {
       if (b.status === 'cancelled') throw new HttpError(409, 'Booking is already cancelled');

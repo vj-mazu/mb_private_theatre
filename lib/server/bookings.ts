@@ -1,12 +1,11 @@
 import 'server-only';
-import crypto from 'crypto';
 import { z } from 'zod';
 import type { PoolClient } from 'pg';
 import { q, one, tx, audit } from './db';
 import { getSettings } from './catalog';
 import { invalidateContent } from './cache';
 import { reserveTime } from './occupancy';
-import { sendWhatsApp } from './whatsapp';
+import { sendConfirmation, sendWhatsApp } from './whatsapp';
 import { MAX_EXTRA_HOURS, shortPackagePrice, shortSlotDiscount, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, isValidPhone, cakeCharge, kgLabel, normalizeKg, CAKE_MAX_KG, CAKE_MIN_KG, computeQuote, couponDiscount, isSlotExpired, slotLabel, todayIST, type BookingItem, addMonths, isRealDate } from '../booking-rules';
 
 export class BookingError extends Error {
@@ -57,11 +56,15 @@ const bookingInput = z.object({
 });
 type BookingInput = z.infer<typeof bookingInput>;
 
-function makeRef(branchSlug: string) {
-  const code = branchSlug.split('-').map((p) => p[0]).join('').toUpperCase().slice(0, 3) || 'MB';
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const bytes = crypto.randomBytes(6);
-  return `MB${code}-${Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('')}`;
+/** Ticket numbers count up per branch: MBEC-01, MBEC-02 ... The branch is locked while the number is taken, so two bookings never share one. */
+async function nextRef(branchSlug: string, c: PoolClient) {
+  const code = branchSlug.split('-').map((p) => p[0]).join('').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'MB';
+  const prefix = `MB${code}`;
+  await q('SELECT pg_advisory_xact_lock(hashtext($1))', [`ref:${prefix}`], c);
+  const r = await one<{ n: number }>(
+    `SELECT COALESCE(MAX(substr(ref, $1::int)::int), 0) + 1 AS n FROM bookings WHERE ref LIKE $2 AND ref ~ $3`,
+    [prefix.length + 2, `${prefix}-%`, `^${prefix}-[0-9]{2,5}$`], c);
+  return `${prefix}-${String(r?.n ?? 1).padStart(2, '0')}`;
 }
 
 /** Cancels website holds whose payment window has passed, freeing the slot and any held coupon usage. */
@@ -265,7 +268,7 @@ export async function createBooking(raw: unknown, actor: Actor) {
              cake_name, cake_amount, items, items_amount, coupon_code, discount, total, amount_paid, status, source, hold_expires_at, notes, created_by, cake_id)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32)
            ON CONFLICT (ref) DO NOTHING RETURNING *`,
-          [makeRef(p.theatre.branch_slug), input.branch_id, input.theatre_id, input.slot_id, input.booking_date,
+          [await nextRef(p.theatre.branch_slug, c), input.branch_id, input.theatre_id, input.slot_id, input.booking_date,
             slotLabel(time.start, time.end, input.extra_hours), input.customer_name, input.phone, input.whatsapp || input.phone, input.email,
             input.special_person_name, input.occasion, input.package_id, p.packageName, p.quote.base, input.guests, p.quote.extraPersons,
             p.quote.extraPersonAmount, p.cake?.label || '', p.quote.cakeAmount, JSON.stringify(p.items), p.quote.itemsAmount,
@@ -292,7 +295,7 @@ export async function createBooking(raw: unknown, actor: Actor) {
 
     if (actor.kind === 'staff') {
       const full = await getBooking({ id: booking.id });
-      if (full) await sendWhatsApp({ to: full.whatsapp || full.phone, kind: 'confirmation', booking: full });
+      if (full) await sendConfirmation(full);
     }
     return booking;
   } catch (err) {

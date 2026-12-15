@@ -191,7 +191,7 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, maxMonth
     setError('');
     try {
       const phone = form.phone.replace(/\D/g, '').slice(-10);
-      const r = await api<{ ref: string }>('/api/bookings', {
+      const r = await api<{ ref: string; ticket_path: string }>('/api/bookings', {
         method: 'POST',
         json: {
           branch_id: branchId, theatre_id: theatre.id, slot_id: slot.id, booking_date: date, package_id: packageId,
@@ -200,7 +200,7 @@ export function BookingFlow({ catalog, coupons, cutoffMinutes, advance, maxMonth
           phone, whatsapp: phone, email: form.email, occasion: occasionValue, age_number: form.age_number, notes: form.notes, coupon_code: coupon?.code || '',
         },
       });
-      router.push(`/ticket/${r.ref}`);
+      router.push(r.ticket_path || `/ticket/${r.ref}`);
     } catch (e: any) {
       setError(e.message);
       setBusy(false);

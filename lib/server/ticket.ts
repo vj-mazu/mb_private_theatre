@@ -1,13 +1,15 @@
 import 'server-only';
 import { getBooking } from './bookings';
+import { isSequentialRef, ticketKey, ticketKeyOk } from './ticket-key';
 
 /** Public view of a booking (shown on the ticket page; no internal notes). */
-export async function getTicket(ref: string) {
-  if (!/^[A-Z0-9-]{6,40}$/i.test(ref)) return null;
+export async function getTicket(ref: string, key?: string | null) {
+  if (!/^[A-Z0-9-]{4,40}$/i.test(ref) || !ticketKeyOk(ref, key)) return null;
   const b = await getBooking({ ref: ref.toUpperCase() });
   if (!b || b.is_deleted) return null;
   return {
     ref: b.ref,
+    key: isSequentialRef(b.ref) ? ticketKey(b.ref) : '',
     status: b.status as string,
     customer_name: b.customer_name as string,
     phone: String(b.phone),

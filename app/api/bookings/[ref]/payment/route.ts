@@ -4,10 +4,12 @@ import { saveUpload } from '@/lib/server/files';
 import { sendWhatsApp } from '@/lib/server/whatsapp';
 import { ok, route, HttpError } from '@/lib/server/api';
 import { rateLimit } from '@/lib/server/rate-limit';
+import { ticketKeyOk } from '@/lib/server/ticket-key';
 
 /** Customer uploads the advance-payment screenshot; booking moves to "verify payment". */
 export const POST = route(async (req: Request, { params }: { params: { ref: string } }) => {
   rateLimit(req, 'payment-upload', 6, 60_000);
+  if (!ticketKeyOk(params.ref, new URL(req.url).searchParams.get('k'))) throw new HttpError(404, 'Booking not found');
   await releaseExpiredHolds();
   const booking = await getBooking({ ref: params.ref.toUpperCase() });
   if (!booking || booking.is_deleted) throw new HttpError(404, 'Booking not found');

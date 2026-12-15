@@ -18,16 +18,16 @@ export function TicketView({ initial, payment, whatsapp, notes = [] }: { initial
   useEffect(() => {
     if (!['awaiting_payment', 'payment_review'].includes(t.status)) return;
     const id = setInterval(async () => {
-      const res = await fetch(`/api/bookings/${t.ref}`).then((r) => r.json()).catch(() => null);
+      const res = await fetch(`/api/bookings/${t.ref}${t.key ? `?k=${t.key}` : ''}`).then((r) => r.json()).catch(() => null);
       if (res?.ok) setT(res.data);
     }, 20_000);
     return () => clearInterval(id);
   }, [t.ref, t.status]);
 
   const refresh = useCallback(async () => {
-    const res = await fetch(`/api/bookings/${t.ref}`).then((r) => r.json()).catch(() => null);
+    const res = await fetch(`/api/bookings/${t.ref}${t.key ? `?k=${t.key}` : ''}`).then((r) => r.json()).catch(() => null);
     if (res?.ok) setT(res.data);
-  }, [t.ref]);
+  }, [t.ref, t.key]);
 
   return (
     <div className="container-page max-w-3xl py-8 sm:py-12 print:max-w-none print:p-0">
@@ -105,7 +105,7 @@ function PaymentStep({ ticket: t, payment, onUploaded }: { ticket: Ticket; payme
     try {
       const fd = new FormData();
       fd.append('screenshot', await resizeImage(file, 1600, 0.85), 'payment.webp');
-      const res = await fetch(`/api/bookings/${t.ref}/payment`, { method: 'POST', body: fd }).then((r) => r.json());
+      const res = await fetch(`/api/bookings/${t.ref}/payment${t.key ? `?k=${t.key}` : ''}`, { method: 'POST', body: fd }).then((r) => r.json());
       if (!res.ok) throw new Error(res.error);
       onUploaded();
     } catch (e: any) {
@@ -190,7 +190,7 @@ function PaymentTerms() {
 
 function TicketCard({ t, notes, advance }: { t: Ticket; notes: string[]; advance: number }) {
   const [qr, setQr] = useState('');
-  useEffect(() => { QRCode.toDataURL(`${window.location.origin}/ticket/${t.ref}`, { width: 240, margin: 0, color: { dark: '#0E2A47', light: '#FFFFFF' } }).then(setQr); }, [t.ref]);
+  useEffect(() => { QRCode.toDataURL(`${window.location.origin}/ticket/${t.ref}${t.key ? `?k=${t.key}` : ''}`, { width: 240, margin: 0, color: { dark: '#0E2A47', light: '#FFFFFF' } }).then(setQr); }, [t.ref, t.key]);
   const confirmed = t.status === 'confirmed' || t.status === 'completed';
   // Screenshot uploaded but not verified yet: show the advance the guest paid, marked as being verified.
   const verifying = t.status === 'payment_review' && t.amount_paid === 0;

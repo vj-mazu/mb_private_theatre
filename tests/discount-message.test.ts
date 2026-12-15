@@ -1,0 +1,45 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { composeText } from '../lib/server/whatsapp.ts';
+
+const booking = {
+  id: 1, ref: 'MBEC-01', customer_name: 'Test', phone: '9876543210', whatsapp: '9876543210', booking_date: '2026-12-15',
+  slot_label: '11:30 AM – 2:00 PM', theatre_name: 'Celebration Theater', branch_name: 'Electronic City', total: 5047, amount_paid: 500,
+};
+
+test('a booking with a discount shows the discount next to the total in the confirmation', () => {
+  const text = composeText('confirmation', { ...booking, discount: 500 });
+  assert.match(text, /Total: ₹5,047 \(after ₹500 discount\)/);
+});
+
+test('no discount: the total line is unchanged', () => {
+  const text = composeText('confirmation', { ...booking, discount: 0 });
+  assert.match(text, /Total: ₹5,047\n/);
+});
+
+test('closing a booking: the final bill lists every extra with its price, the discount, total, paid and balance', () => {
+  const text = composeText('completed', {
+    ...booking, discount: 500, total: 6047, amount_paid: 6047, package_name: 'Kids Premium', extra_persons: 2, cake_name: 'White Forest · 500 g',
+    extra_hours: 1, extra_hour_amount: 1000,
+    items: [
+      { kind: 'addon', name: 'DSLR Photography', price: 1500, qty: 1 },
+      { kind: 'custom', name: 'Extra balloons', price: 300, qty: 2 },
+    ],
+  });
+  assert.match(text, /BOOKING COMPLETED/);
+  assert.match(text, /Package: Kids Premium \(\+2 extra person\)/);
+  assert.match(text, /Add-ons: DSLR Photography ₹1,500, Extra balloons ×2 ₹600, 1 extra hour\(s\) ₹1,000/);
+  assert.match(text, /Discount: ₹500\nTotal: ₹6,047\nPaid: ₹6,047\nBalance Due: ₹0/);
+});
+
+test('final bill with no discount says None', () => {
+  assert.match(composeText('completed', { ...booking, discount: 0 }), /Discount: None/);
+});
+
+test('a cake the guest pays for, and a custom item such as a custom cake, show their price', () => {
+  const b = { ...booking, cake_name: 'Custom Photo Cake · 1 kg', cake_amount: 1200, items: [{ kind: 'custom' as const, name: 'Custom cake', price: 800, qty: 1 }] };
+  const confirmation = composeText('confirmation', b);
+  assert.match(confirmation, /Cake: Custom Photo Cake · 1 kg ₹1,200/);
+  assert.match(confirmation, /Add-ons: Custom cake ₹800/);
+  assert.match(composeText('completed', b), /Cake: Custom Photo Cake · 1 kg ₹1,200/);
+});

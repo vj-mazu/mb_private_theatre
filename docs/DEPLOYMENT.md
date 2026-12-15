@@ -1,5 +1,7 @@
 # Deploying Movie Bash on Hostinger
 
+> Short step-by-step version: [HOSTINGER_DEPLOY.md](../HOSTINGER_DEPLOY.md)
+
 You need a **Hostinger VPS** (KVM 1 or higher). Shared, "Web" and "Cloud" hosting only offer MySQL and
 can't run this site, because it needs Node.js and PostgreSQL.
 
@@ -83,7 +85,7 @@ This **replaces** all data on the server with the backup. A backup made without 
 
 | Task | Command |
 | --- | --- |
-| Update to the newest code | `git pull && docker compose up -d --build && docker image prune -f` |
+| Update to the newest code | `bash deploy/update.sh` (backup, pull, rebuild, health check) |
 | View logs | `docker compose logs -f app` |
 | Restart | `docker compose restart app` |
 | Backup now | `docker compose exec app node scripts/db-backup.js` |
@@ -119,7 +121,7 @@ expired payment holds, cancellations and revenue. The booking tests use a separa
 | `DOMAIN`, `NEXT_PUBLIC_APP_URL` | yes | Your domain and site URL (used for HTTPS, ticket links, SEO) |
 | `JWT_SECRET` | yes | Signs admin logins: a long random string |
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | yes | Database name and credentials |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | first start | First admin account (only used when no users exist) |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | yes | The main admin login. Set again on every start, so change the password here (10+ characters), then run `bash deploy/update.sh` |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | optional | Meta WhatsApp Cloud API: automatic messages |
 | `WHATSAPP_TEMPLATE_*` | optional | Approved template names, for messages outside the 24-hour chat window |
 | `WHATSAPP_ADMIN_NUMBER` | recommended | Admin's WhatsApp (e.g. `919448986953`). Gets an alert the moment a guest uploads the payment screenshot (with a link to open the booking), and for each enquiry |

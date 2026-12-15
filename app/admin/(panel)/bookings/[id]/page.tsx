@@ -69,7 +69,7 @@ export default function BookingDetail({ params }: { params: { id: string } }) {
           {b.status === 'confirmed' && <Button variant="dark" onClick={() => setModal('close')}><Lock className="h-4 w-4" />Complete booking</Button>}
           {b.status === 'completed' && <Button variant="secondary" onClick={() => act({ action: 'reopen' }, 'Booking reopened')}><RotateCcw className="h-4 w-4" />Reopen</Button>}
           <Button variant="secondary" onClick={() => setModal('whatsapp')}><MessageCircle className="h-4 w-4" />WhatsApp</Button>
-          <a href={`/ticket/${b.ref}`} target="_blank" rel="noreferrer"><Button variant="secondary"><Printer className="h-4 w-4" />Ticket</Button></a>
+          <a href={d.ticketPath || `/ticket/${b.ref}`} target="_blank" rel="noreferrer"><Button variant="secondary"><Printer className="h-4 w-4" />Ticket</Button></a>
         </div>
       </div>
 
@@ -233,9 +233,10 @@ function WhatsAppModal({ open, onClose, busy, messages, waLink, onSend }: {
   const [text, setText] = useState('');
   return (
     <Modal open={open} onClose={onClose} title="WhatsApp" size="md">
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid gap-2 sm:grid-cols-2">
         <Button variant="secondary" loading={busy} onClick={() => onSend('confirmation')}>Send confirmation</Button>
         <Button variant="secondary" loading={busy} onClick={() => onSend('reminder')}>Send reminder</Button>
+        <Button variant="secondary" loading={busy} onClick={() => onSend('completed')}>Send final bill</Button>
         <a href={waLink} target="_blank" rel="noreferrer"><Button variant="secondary" className="w-full"><ExternalLink className="h-4 w-4" />Open chat</Button></a>
       </div>
       <div className="mt-4 space-y-2">

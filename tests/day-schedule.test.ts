@@ -10,12 +10,12 @@ const day = (slots: ReturnType<typeof slot>[], booked: [number, Occ][] = [], blo
 
 const THREE = [slot(1, '12:00', '15:00'), slot(2, '15:30', '18:30'), slot(3, '21:00', '23:59')];
 
-test('an empty day: every slot is open at its normal time and can take up to 2 extra hours', () => {
+test('an empty day: every slot is open at its normal time and can take up to 2 extra hours (not the last slot)', () => {
   const d = day(THREE);
   for (const id of [1, 2, 3]) {
     assert.equal(d[id].status, 'open');
     assert.equal(d[id].shifted, false);
-    assert.equal(d[id].maxExtra, 2);
+    assert.equal(d[id].maxExtra, id === 3 ? 0 : 2, 'the last slot (closing time) takes no extra hours');
   }
   assert.equal(d[1].start, 720);
 });

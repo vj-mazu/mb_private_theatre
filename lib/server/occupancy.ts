@@ -65,7 +65,7 @@ export async function reserveTime(c: PoolClient, theatreId: number, date: string
   if (slot.status === 'unavailable') return { ok: false, error: 'This slot is no longer available because an earlier booking was extended. Please choose another slot.' };
   if (extraHours > slot.maxExtra) {
     return { ok: false, error: slot.maxExtra === 0
-      ? (slot.short && slot.shifted ? 'Extra time is not possible for this short slot.' : 'Extra time is not possible for this slot — the next slot is already booked.')
+      ? (slot.short && slot.shifted ? 'Extra time is not possible for this short slot.' : 'Extra time is not possible for this slot: it is the last slot before closing, or the next slot is already booked.')
       : `Only ${slot.maxExtra} extra hour${slot.maxExtra > 1 ? 's are' : ' is'} possible for this slot — the next slot is booked.` };
   }
   return { ok: true, start: minToTime(slot.start), end: minToTime(slot.end), startMin: slot.start, short: slot.short };

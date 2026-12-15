@@ -100,6 +100,15 @@ test('a website booking waits for payment and charges the package price', { skip
   assert.equal(b.amount_paid, 0);
 });
 
+test('ticket numbers count up per branch (01, 02, ...) and each one is unique', { skip }, async () => {
+  const a = await m.createBooking(form(), CUSTOMER);
+  const b = await m.createBooking(form({ slot_id: fx.second }), CUSTOMER);
+  const num = (ref: string) => Number(ref.split('-')[1]);
+  assert.match(a.ref, /^MB[A-Z0-9]{1,3}-\d{2,}$/);
+  assert.equal(a.ref.split('-')[0], b.ref.split('-')[0]);
+  assert.equal(num(b.ref), num(a.ref) + 1);
+});
+
 test('the price is always worked out by the server: a guest cannot give themselves a discount or advance', { skip }, async () => {
   const b = await m.createBooking(form({ discount: 5000, advance: 5000 }), CUSTOMER);
   assert.equal(b.discount, 0);

@@ -1,0 +1,36 @@
+# Automatic deploy: every push to main updates the Hostinger VPS (runs deploy/update.sh there).
+# Turned off until you add these in GitHub → repo → Settings → Secrets and variables → Actions:
+#   VPS_HOST  the VPS IP address
+#   VPS_USER  root
+#   VPS_SSH_KEY  the private SSH key that can log in to the VPS (see HOSTINGER_DEPLOY.md, step 8)
+name: Deploy to Hostinger
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-hostinger
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HAS_VPS: ${{ secrets.VPS_HOST != '' && secrets.VPS_SSH_KEY != '' }}
+    steps:
+      - name: Skip (VPS secrets not set yet)
+        if: env.HAS_VPS != 'true'
+        run: echo "VPS_HOST / VPS_SSH_KEY are not set, so nothing was deployed."
+
+      - name: Update the site on the VPS
+        if: env.HAS_VPS == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER || 'root' }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          command_timeout: 20m
+          script: cd /opt/moviebash && bash deploy/update.sh

@@ -30,7 +30,9 @@ else
   ADMIN_PASS=$(ask "Admin password (min 10 chars, Enter = generate)" "$(secret 24 16)")
   WA_TOKEN=$(ask "WhatsApp Cloud API token (optional, Enter to skip)" "")
   WA_PHONE=$(ask "WhatsApp phone-number ID (optional)" "")
-  WA_ADMIN=$(ask "Admin WhatsApp number for payment alerts (10 digits)" "9448986953")
+  WA_ADMIN=$(ask "Admin WhatsApp number for payment alerts (10 digits)" "9902923656")
+  WA_VERIFY=$(ask "WhatsApp webhook verify token (Enter = generate)" "$(secret 24 16)")
+  WA_SECRET=$(ask "Meta App secret (optional, Enter to skip)" "")
 
   {
     echo "DOMAIN=${DOMAIN}"
@@ -46,6 +48,17 @@ else
     echo "WHATSAPP_ADMIN_NUMBER=91${WA_ADMIN: -10}"
     echo "WHATSAPP_API_VERSION=v21.0"
     echo "WHATSAPP_TEMPLATE_LANG=en"
+    echo "WHATSAPP_TEMPLATE_CONFIRMATION=booking_confirmation_utility"
+    echo "WHATSAPP_TEMPLATE_RECEIVED=booking_received_utility"
+    echo "WHATSAPP_TEMPLATE_RESCHEDULE=booking_reschedule_utility"
+    echo "WHATSAPP_TEMPLATE_CANCELLATION=booking_cancellation_utility"
+    echo "WHATSAPP_TEMPLATE_REMINDER=booking_reminder_utility"
+    echo "WHATSAPP_TEMPLATE_COMPLETED=booking_completed"
+    echo "WHATSAPP_TEMPLATE_ADMIN_ALERT=admin_payment_alert_utility"
+    echo "WHATSAPP_TEMPLATE_ENQUIRY_ALERT=enquiry_alert_utility"
+    echo "WHATSAPP_VERIFY_TOKEN=${WA_VERIFY}"
+    echo "WHATSAPP_APP_SECRET=${WA_SECRET}"
+    echo "NEXT_PUBLIC_BUSINESS_PHONE=+91${WA_ADMIN: -10}"
   } > .env
   chmod 600 .env
   echo "Saved .env (readable by root only)."
@@ -84,5 +97,7 @@ source .env
 printf '\n\033[1;32mMovie Bash is running\033[0m\n'
 echo "  Website : https://${DOMAIN}"
 echo "  Admin   : https://${DOMAIN}/admin/login"
-echo "  Login   : ${ADMIN_USERNAME} / ${ADMIN_PASSWORD}   (change it after signing in)"
+echo "  Login   : ${ADMIN_USERNAME} / ${ADMIN_PASSWORD}"
+echo "            (this login always comes from .env: to change it, edit ADMIN_PASSWORD in .env, then run bash deploy/update.sh)"
+echo "  Webhook : https://${DOMAIN}/api/whatsapp/webhook   verify token: ${WHATSAPP_VERIFY_TOKEN:-not set}"
 echo "  Logs    : docker compose logs -f app"

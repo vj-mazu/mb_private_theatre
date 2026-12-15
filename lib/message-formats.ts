@@ -142,6 +142,34 @@ Branch: {{5}}
 
 Please contact them soon.
 MovieBash Team Alert`,
+  completed: `✅ *BOOKING COMPLETED* 🎬
+
+Hi {{1}},
+
+Thank you for celebrating with us! Here is your final bill. 😊
+
+🎫 *Booking Details*
+Ticket No: {{2}}
+Date: {{3}}
+Time: {{4}}
+Theatre: {{5}}
+Branch: {{6}}
+
+🎉 *What You Had*
+Package: {{7}}
+Cake: {{8}}
+Add-ons: {{9}}
+
+💰 *Final Payment Summary*
+Discount: {{10}}
+Total: {{11}}
+Paid: {{12}}
+Balance Due: {{13}}
+
+🎟️ Ticket: {{14}}
+
+We hope you had a wonderful time. Do visit us again!
+Team MovieBash 🍿`,
 } as const;
 
 export const fillMessage = (format: string, values: string[]) => format.replace(/\{\{(\d+)\}\}/g, (_, n) => values[Number(n) - 1] ?? '—');

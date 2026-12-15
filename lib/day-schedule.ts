@@ -32,6 +32,7 @@ export interface Occ { start: number; end: number; bookingId?: number; kind: 'bo
  * - A moved slot that no longer fits before the next booked/blocked slot (or the fixed last slot) is offered as a short
  *   slot (SHORT_SLOT_MINUTES) in the time left, keeping GAP_MIN on both sides; if not even the shortest fits, it is unavailable.
  * - A free slot can take extra hours only while it ends GAP_MIN before the next booked/blocked time.
+ * - The last slot of the day (closing time) takes no extra hours.
  */
 export function buildDay(slots: { id: number; start_time: string; end_time: string }[], bookings: Map<number, Occ>, blocks: { slotId: number | null }[], theatreId: number): DaySlot[] {
   const ordered = slots.map((s) => ({ ...s, span: slotSpan(s.start_time, s.end_time, 0) })).sort((a, b) => a.span.start - b.span.start);
@@ -89,7 +90,8 @@ export function buildDay(slots: { id: number; start_time: string; end_time: stri
     // Extra hours: only blocked by real bookings/blocks (free slots after it simply move).
     const hardLimit = nextFixedStart(s.span.start + 1);
     let maxExtra = 0;
-    for (let h = 1; h <= MAX_EXTRA_HOURS; h++) {
+    // The last slot of the day ends at closing time (1 AM), so it never takes extra hours.
+    for (let h = 1; h <= MAX_EXTRA_HOURS && !isLast; h++) {
       if (end + h * 60 + GAP_MIN > hardLimit) break;
       maxExtra = h;
     }

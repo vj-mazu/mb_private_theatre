@@ -13,6 +13,7 @@ variable and restart the site. Do not type `₹`: the site sends it.
 | 5 | `booking_reminder` | `WHATSAPP_TEMPLATE_REMINDER` | 6 | Reminder on the day |
 | 6 | `admin_payment_alert` | `WHATSAPP_TEMPLATE_ADMIN_ALERT` | 9 | Team: payment to verify |
 | 7 | `enquiry_alert` | `WHATSAPP_TEMPLATE_ENQUIRY_ALERT` | 5 | Team: new enquiry or unpaid booking |
+| 8 | `booking_completed` | `WHATSAPP_TEMPLATE_COMPLETED` | 14 | Booking closed: final bill |
 
 Templates approved earlier (for example `bokking_confirmation` and `booking_*` with 10 variables) keep working until they are replaced.
 
@@ -188,3 +189,36 @@ Please contact them soon.
 MovieBash Team Alert
 ```
 Samples: 1) Priya | 2) +919876543210 | 3) Birthday, 12/12/2026 | 4) Do you have a room for 8 people? | 5) Electronic City
+
+## 8. booking_completed (14)
+```
+✅ *BOOKING COMPLETED* 🎬
+
+Hi {{1}},
+
+Thank you for celebrating with us! Here is your final bill. 😊
+
+🎫 *Booking Details*
+Ticket No: {{2}}
+Date: {{3}}
+Time: {{4}}
+Theatre: {{5}}
+Branch: {{6}}
+
+🎉 *What You Had*
+Package: {{7}}
+Cake: {{8}}
+Add-ons: {{9}}
+
+💰 *Final Payment Summary*
+Discount: {{10}}
+Total: {{11}}
+Paid: {{12}}
+Balance Due: {{13}}
+
+🎟️ Ticket: {{14}}
+
+We hope you had a wonderful time. Do visit us again!
+Team MovieBash 🍿
+```
+Samples: 1) Priya | 2) MBEC-01 | 3) Sat, 12/12/2026 | 4) 6:30 PM – 8:30 PM | 5) Celebration Theater | 6) Electronic City | 7) Kids Premium (+2 extra person) | 8) White Forest · 1 kg ₹600 | 9) Custom cake ₹800, DSLR Photography ₹1,500, Fog entry ×2 ₹600, 1 extra hour(s) ₹1,000 | 10) ₹500 | 11) ₹5,047 | 12) ₹5,047 | 13) ₹0 | 14) https://moviebash.in/ticket/MBEC-01
