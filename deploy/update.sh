@@ -23,6 +23,8 @@ say "Building and restarting (2-5 minutes; the site stays on while it builds, th
 docker compose up -d --build
 docker image prune -f >/dev/null 2>&1 || true
 
+bash deploy/reminder-cron.sh
+
 say "Checking the site"
 for _ in $(seq 1 60); do
   if docker compose exec -T app wget -qO- http://127.0.0.1:3000/api/health 2>/dev/null | grep -q '"ok":true'; then

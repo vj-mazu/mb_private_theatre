@@ -22,7 +22,7 @@ const FAQS = [
   ['Is parking available?', 'Electronic City has dedicated 2-wheeler and 4-wheeler parking. BTM 1st Stage does not have dedicated parking.'],
   ['Can we bring pets?', 'No, pets are not allowed inside the theatres.'],
   ['What if a technical issue occurs during the event?', 'A partial refund or rescheduling is provided as per our terms and conditions.'],
-  ['What decorations do you have?', 'Love, Birthday, Anniversary and Celebration themes, plus custom decoration on request.'],
+  ['What decorations do you have?', 'Love, Birthday, Anniversary and Celebration themes.'],
   ['What add-ons do you have?', 'Cake, snacks, fog entry, cold pyro, special decoration, baby cart entry, photography and more.'],
   ['When can we book add-ons?', 'While booking the room, or anytime up to 24 hours before the event.'],
   ['Can we watch our own movie or videos?', 'Yes. Log in to your own OTT account (Netflix, Prime, Hotstar and more). Pen drives are not supported.'],
@@ -431,6 +431,10 @@ async function ensureContent(client) {
     `UPDATE settings SET value = jsonb_set(value, '{notes}', $1::jsonb)
      WHERE key='visit' AND value::text LIKE '%Please arrive 10 minutes before your slot%'`,
     [JSON.stringify(['Carry a valid ID for the booking name'])]));
+  // Owner (Dec 2026): no "custom decoration" wording anywhere on the website.
+  await once(client, 'faq_no_custom_decoration_dec2026', () => client.query(
+    `UPDATE faqs SET answer = regexp_replace(answer, ',?\\s*(plus|and)?\\s*custom decorations? on request', '', 'i')
+     WHERE answer ~* 'custom decorations? on request'`));
   await once(client, 'btm_extra_hour_500_photo_dec2026', () => btmExtraHourAndPhoto(client));
   // BTM Special's cover (the first BTM room's photo) so its card is not blank in Admin; a photo set there is kept.
   await once(client, 'btm_special_cover', () => client.query(`UPDATE packages SET image_url = COALESCE((SELECT t.image_url FROM theatres t

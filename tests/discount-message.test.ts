@@ -43,3 +43,24 @@ test('a cake the guest pays for, and a custom item such as a custom cake, show t
   assert.match(confirmation, /Add-ons: Custom cake ₹800/);
   assert.match(composeText('completed', b), /Cake: Custom Photo Cake · 1 kg ₹1,200/);
 });
+
+test('confirmation carries the booking notes (guest or team); empty notes show a dash', () => {
+  assert.match(composeText('confirmation', { ...booking, notes: 'Name on cake: Happy Birthday Priya' }), /Add-ons: .*\nNotes: Name on cake: Happy Birthday Priya\n/);
+  assert.match(composeText('confirmation', { ...booking, notes: '' }), /\nNotes: —\n/);
+});
+
+test('reminder says tomorrow with the date, and links the full terms', () => {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const d = new Date(`${today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1);
+  const text = composeText('reminder', { ...booking, booking_date: d.toISOString().slice(0, 10) });
+  assert.match(text, /Your celebration with us is tomorrow, \w{3} \d{2}\/\d{2}\/\d{4}! 🎉/);
+  assert.match(text, /Full terms: https?:\/\/\S+\/terms-and-conditions/);
+  assert.match(text, /call or WhatsApp us on \+91 99029 23656/);
+});
+
+test('payment screenshot message is titled "PAYMENT TO VERIFY"; cancellation gives the phone number, not "reply"', () => {
+  assert.match(composeText('received', booking), /PAYMENT TO VERIFY/);
+  const c = composeText('cancellation', booking);
+  assert.doesNotMatch(c, /reply to this message/);
+  assert.match(c, /call or WhatsApp us on \+91 99029 23656/);
+});

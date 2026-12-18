@@ -3,7 +3,7 @@ import { one, q, tx } from '@/lib/server/db';
 import { addPayment, changePayment, bookingToInput, getBooking, recordEvent, setStatus, updateBooking } from '@/lib/server/bookings';
 import { getSettings } from '@/lib/server/catalog';
 import { ticketPath } from '@/lib/server/ticket-key';
-import { composeText, sendConfirmation, sendWhatsApp, waLink, type MessageKind } from '@/lib/server/whatsapp';
+import { composeText, sendConfirmation, sendWhatsApp, sendWithAdminCopy, waLink, type MessageKind } from '@/lib/server/whatsapp';
 import { ok, route, requireStaff, HttpError } from '@/lib/server/api';
 import type { Session } from '@/lib/server/auth';
 
@@ -125,7 +125,7 @@ export const POST = route(async (req: Request, { params }: Ctx) => {
       await setStatus(b.id, 'completed', s.name);
       // The final bill: everything added on the day, the discount, the total and what was paid.
       const done = await getBooking({ id: b.id });
-      const wa = await sendWhatsApp({ to: done.whatsapp || done.phone, kind: 'completed', booking: done });
+      const wa = await sendWithAdminCopy('completed', done);
       return ok({ whatsapp: wa.status });
     }
     case 'cancel': {

@@ -23,7 +23,7 @@ export default function PrivacyPolicyPage() {
 
           <h2 className="font-bold text-base text-navy">2. How We Use Your Data</h2>
           <p>
-            Your information is used solely to process your booking, dispatch WhatsApp directions and confirmation tokens, coordinate customized decorations and cakes, and offer customer support.
+            Your information is used solely to process your booking, dispatch WhatsApp directions and confirmation tokens, coordinate decorations and cakes, and offer customer support.
           </p>
 
           <h2 className="font-bold text-base text-navy">3. In-Theatre Privacy</h2>

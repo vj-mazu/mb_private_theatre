@@ -59,6 +59,8 @@ else
     echo "WHATSAPP_VERIFY_TOKEN=${WA_VERIFY}"
     echo "WHATSAPP_APP_SECRET=${WA_SECRET}"
     echo "NEXT_PUBLIC_BUSINESS_PHONE=+91${WA_ADMIN: -10}"
+    echo "# Automatic 8:30 PM reminders for tomorrow's bookings (delete this line to turn them off)"
+    echo "CRON_SECRET=$(secret 48 40)"
   } > .env
   chmod 600 .env
   echo "Saved .env (readable by root only)."
@@ -85,6 +87,9 @@ systemctl restart cron 2>/dev/null || true   # cron reads the timezone only at s
 say "Scheduling a nightly database backup at 12:00 midnight (keeps the latest 7)"
 CRON="0 0 * * * cd $(pwd) && docker compose exec -T app node scripts/db-backup.js >> backups/backup.log 2>&1"
 ( crontab -l 2>/dev/null | grep -v 'scripts/db-backup.js' ; echo "$CRON" ) | crontab -
+
+say "Scheduling the automatic reminder at 8:30 PM (tomorrow's bookings)"
+bash deploy/reminder-cron.sh
 
 say "Waiting for the site to become healthy"
 for _ in $(seq 1 60); do

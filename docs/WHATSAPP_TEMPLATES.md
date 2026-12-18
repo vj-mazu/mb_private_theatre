@@ -6,18 +6,18 @@ variable and restart the site. Do not type `₹`: the site sends it.
 
 | # | Template name | Env variable | Variables | Sent when |
 |---|---|---|---|---|
-| 1 | `booking_confirmation` | `WHATSAPP_TEMPLATE_CONFIRMATION` | 14 | Booking confirmed |
-| 2 | `booking_reschedule` | `WHATSAPP_TEMPLATE_RESCHEDULE` | 14 | Date or slot changed |
-| 3 | `booking_received` | `WHATSAPP_TEMPLATE_RECEIVED` | 7 | Guest uploaded the payment screenshot |
-| 4 | `booking_cancellation` | `WHATSAPP_TEMPLATE_CANCELLATION` | 6 | Booking cancelled |
-| 5 | `booking_reminder` | `WHATSAPP_TEMPLATE_REMINDER` | 6 | Reminder on the day |
-| 6 | `admin_payment_alert` | `WHATSAPP_TEMPLATE_ADMIN_ALERT` | 9 | Team: payment to verify |
-| 7 | `enquiry_alert` | `WHATSAPP_TEMPLATE_ENQUIRY_ALERT` | 5 | Team: new enquiry or unpaid booking |
-| 8 | `booking_completed` | `WHATSAPP_TEMPLATE_COMPLETED` | 14 | Booking closed: final bill |
+| 1 | `booking_confirmation_utility` | `WHATSAPP_TEMPLATE_CONFIRMATION` | 15 | Booking confirmed (a copy goes to the admin number) |
+| 2 | `booking_reschedule_utility` | `WHATSAPP_TEMPLATE_RESCHEDULE` | 14 | Date or slot changed |
+| 3 | `booking_received_utility` | `WHATSAPP_TEMPLATE_RECEIVED` | 7 | Guest uploaded the payment screenshot |
+| 4 | `booking_cancellation_utility` | `WHATSAPP_TEMPLATE_CANCELLATION` | 6 | Booking cancelled |
+| 5 | `booking_reminder_utility` | `WHATSAPP_TEMPLATE_REMINDER` | 8 | Automatic at 8:30 PM the night before (also the admin "Send reminder" button) |
+| 6 | `admin_payment_alert_utility` | `WHATSAPP_TEMPLATE_ADMIN_ALERT` | 9 | Team: payment to verify |
+| 7 | `enquiry_alert_utility` | `WHATSAPP_TEMPLATE_ENQUIRY_ALERT` | 5 | Team: new enquiry or unpaid booking |
+| 8 | `booking_completed` | `WHATSAPP_TEMPLATE_COMPLETED` | 14 | Booking closed: final bill (a copy goes to the admin number) |
 
 Templates approved earlier (for example `bokking_confirmation` and `booking_*` with 10 variables) keep working until they are replaced.
 
-## 1. booking_confirmation (14)
+## 1. booking_confirmation (15)
 ```
 🎟️ *BOOKING CONFIRMED* 🎬
 
@@ -37,18 +37,19 @@ Package: {{7}}
 Inclusions: {{8}}
 Cake: {{9}}
 Add-ons: {{10}}
+Notes: {{11}}
 
 💰 *Payment Summary*
-Total: {{11}}
-Advance Paid: {{12}}
-Balance Due: {{13}}
+Total: {{12}}
+Advance Paid: {{13}}
+Balance Due: {{14}}
 
-🎟️ Ticket: {{14}}
+🎟️ Ticket: {{15}}
 
 Please carry a valid ID proof.
 Team MovieBash 🍿
 ```
-Samples: 1) Priya | 2) MBEC-ABC123 | 3) Sat, 12/12/2026 | 4) 6:30 PM - 8:30 PM | 5) Celebration Theater | 6) Electronic City | 7) Premium | 8) Decoration, 500 g cake, fog entry | 9) Black Forest | 10) Bouquet | 11) ₹2,999 | 12) ₹500 | 13) ₹2,499 | 14) https://moviebash.in/ticket/MBEC-ABC123
+Samples: 1) Priya | 2) MBEC-01 | 3) Sat, 12/12/2026 | 4) 6:30 PM - 8:30 PM | 5) Celebration Theater | 6) Electronic City | 7) Premium | 8) Decoration, 500 g cake, fog entry | 9) Black Forest | 10) Bouquet | 11) Name on cake: Happy Birthday Priya | 12) ₹2,999 | 13) ₹500 | 14) ₹2,499 | 15) https://moviebash.in/ticket/MBEC-01
 
 ## 2. booking_reschedule (14)
 ```
@@ -85,7 +86,7 @@ Samples: 1) Priya | 2) MBEC-ABC123 | 3) Sat, 12/12/2026 | 4) 6:30 PM - 8:30 PM |
 
 ## 3. booking_received (7)
 ```
-⏳ *PAYMENT RECEIVED* 🎬
+⏳ *PAYMENT TO VERIFY* 🎬
 
 Hi {{1}},
 
@@ -123,32 +124,42 @@ Paid Amount: {{5}}
 Refund Amount: {{6}}
 Any refund amount will be sent to you by our team.
 
-For any help, please reply to this message or call us.
+For any help, please call or WhatsApp us on +91 99029 23656.
 
 Team MovieBash 🍿
 ```
 Samples: 1) Priya | 2) MBEC-ABC123 | 3) Sat, 12/12/2026 | 4) Electronic City | 5) ₹500 | 6) ₹500
 
-## 5. booking_reminder (6)
+## 5. booking_reminder (8)
 ```
 ⏰ *BOOKING REMINDER* 🎬
 
 Hi {{1}},
 
-Your celebration with us is today! 🎉
+Your celebration with us is {{2}}! 🎉
 
 🎫 *Booking Details*
-Ticket No: {{2}}
-Time: {{3}}
-Theatre: {{4}}
-Branch: {{5}}
+Ticket No: {{3}}
+Time: {{4}}
+Theatre: {{5}}
+Branch: {{6}}
 
-💰 Balance Due: {{6}}
+💰 Balance Due: {{7}}
+
+📋 *Please note*
+• Alcohol, smoking and pets are not allowed.
+• Party poppers and snow sprays are not allowed.
+• Please vacate the theatre by your end time.
+• Damages are charged, and a cleaning fee of up to ₹500 applies if extensive cleaning is needed.
+• OTT: please use your own subscription.
+
+Full terms: {{8}}
 
 Please carry a valid ID proof.
+For any help, call or WhatsApp us on +91 99029 23656.
 Team MovieBash 🍿
 ```
-Samples: 1) Priya | 2) MBEC-ABC123 | 3) 6:30 PM - 8:30 PM | 4) Celebration Theater | 5) Electronic City | 6) ₹2,499
+Samples: 1) Priya | 2) tomorrow, Sat 12/12/2026 | 3) MBEC-01 | 4) 6:30 PM - 8:30 PM | 5) Celebration Theater | 6) Electronic City | 7) ₹2,499 | 8) https://moviebash.in/terms-and-conditions
 
 ## 6. admin_payment_alert (9)
 ```

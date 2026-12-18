@@ -1,6 +1,6 @@
 import 'server-only';
 import { q } from './db';
-import { chargedQty, formatDate, inr, type BookingItem } from '../booking-rules';
+import { addDays, chargedQty, formatDate, inr, todayIST, type BookingItem } from '../booking-rules';
 import { MESSAGE_FORMATS, fillMessage } from '../message-formats';
 import { ticketPath } from './ticket-key';
 
@@ -36,7 +36,7 @@ function normalizePhone(phone: string): string {
 
 interface BookingForMessage {
   id: number; ref: string; customer_name: string; phone: string; whatsapp: string; booking_date: string; slot_label: string;
-  theatre_name: string; branch_name: string; total: number; amount_paid: number; refund_amount?: number; discount?: number; extra_hour_amount?: number; cake_amount?: number;
+  theatre_name: string; branch_name: string; total: number; amount_paid: number; refund_amount?: number; discount?: number; extra_hour_amount?: number; cake_amount?: number; notes?: string;
   special_person_name?: string; occasion?: string; package_name?: string; extra_persons?: number; extra_hours?: number;
   cake_name?: string; package_includes?: string[]; items?: BookingItem[];
 }
@@ -45,6 +45,17 @@ interface BookingForMessage {
 function ticketUrl(ref: string) {
   const base = (process.env.NEXT_PUBLIC_APP_URL || 'https://moviebash.in').replace(/\/$/, '');
   return `${base}${ticketPath(ref)}`;
+}
+
+function termsUrl() {
+  return `${(process.env.NEXT_PUBLIC_APP_URL || 'https://moviebash.in').replace(/\/$/, '')}/terms-and-conditions`;
+}
+
+/** "tomorrow, Sat 19/12/2026" / "today, ..." / the plain date, for the reminder. */
+export function whenText(bookingDate: string, today = todayIST()) {
+  const d = String(bookingDate).slice(0, 10);
+  const date = formatDate(d).replace(',', '');
+  return d === addDays(today, 1) ? `tomorrow, ${date}` : d === today ? `today, ${date}` : `on ${date}`;
 }
 
 function adminBookingUrl(id: number) {
@@ -68,7 +79,7 @@ const shortList = (list: string[], max: number) => {
   return text.length <= max ? text || '—' : `${text.slice(0, text.lastIndexOf(', ', max))} and more (see ticket)`;
 };
 
-/** Confirmation / reschedule with the package details (14 variables). */
+/** Confirmation / reschedule with the package details (14 variables; the confirmation adds the notes as the 11th). */
 function detailedParams(b: BookingForMessage) {
   const [name, ref, date, time, theatre, branch, total, paid, balance, link] = params(b);
   const items = b.items || [];
@@ -112,12 +123,17 @@ function templateLayouts(kind: MessageKind, b: BookingForMessage): string[][] {
   const full = params(b);
   const [name, ref, date, time, theatre, branch, total, , balance, link] = full;
   switch (kind) {
-    case 'confirmation': return [detailedParams(b), full];
+    case 'confirmation': {
+      // Booking notes (from the guest or the team) sit after the add-ons; the 14-variable layout is the template approved before.
+      const d = detailedParams(b);
+      const notes = String(b.notes || '').trim().slice(0, 200) || '—';
+      return [[...d.slice(0, 10), notes, ...d.slice(10)], d, full];
+    }
     case 'completed': return [completedParams(b)];
     case 'reschedule': return [detailedParams(b), [name, ref, date, time, theatre, branch, link], full];
     case 'received': return [[name, ref, date, time, theatre, branch, link], full];
     case 'cancellation': return [[name, ref, date, branch, inr(b.amount_paid), inr(b.refund_amount || 0)], [name, ref, date], full];
-    case 'reminder': return [[name, ref, time, theatre, branch, balance], full];
+    case 'reminder': return [[name, whenText(b.booking_date), ref, time, theatre, branch, balance, termsUrl()], [name, ref, time, theatre, branch, balance], full];
     case 'admin_alert': {
       const guest = b.special_person_name || b.customer_name;
       const phone = `+${normalizePhone(b.whatsapp || b.phone)}`;
@@ -224,12 +240,17 @@ export function waLink(to: string, text: string) {
  * The admin copy uses the same approved template (no new template needed) and is skipped when the admin is the guest.
  */
 export async function sendConfirmation(booking: BookingForMessage) {
+  return sendWithAdminCopy('confirmation', booking);
+}
+
+/** Sends a booking message to the guest and the same message to the admin number (once, when they differ). */
+export async function sendWithAdminCopy(kind: MessageKind, booking: BookingForMessage) {
   const guestTo = booking.whatsapp || booking.phone;
   const adminTo = process.env.WHATSAPP_ADMIN_NUMBER || '';
   const copy = adminTo && normalizePhone(adminTo) !== normalizePhone(guestTo);
   const [guest] = await Promise.all([
-    sendWhatsApp({ to: guestTo, kind: 'confirmation', booking }),
-    copy ? sendWhatsApp({ to: adminTo, kind: 'confirmation', booking }) : null,
+    sendWhatsApp({ to: guestTo, kind, booking }),
+    copy ? sendWhatsApp({ to: adminTo, kind, booking }) : null,
   ]);
   return guest;
 }

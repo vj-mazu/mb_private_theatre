@@ -22,13 +22,14 @@ Package: {{7}}
 Inclusions: {{8}}
 Cake: {{9}}
 Add-ons: {{10}}
+Notes: {{11}}
 
 💰 *Payment Summary*
-Total: {{11}}
-Advance Paid: {{12}}
-Balance Due: {{13}}
+Total: {{12}}
+Advance Paid: {{13}}
+Balance Due: {{14}}
 
-🎟️ Ticket: {{14}}
+🎟️ Ticket: {{15}}
 
 Please carry a valid ID proof.
 Team MovieBash 🍿`,
@@ -60,7 +61,7 @@ Balance Due: {{13}}
 
 Please carry a valid ID proof.
 Team MovieBash 🍿`,
-  received: `⏳ *PAYMENT RECEIVED* 🎬
+  received: `⏳ *PAYMENT TO VERIFY* 🎬
 
 Hi {{1}},
 
@@ -93,24 +94,34 @@ Paid Amount: {{5}}
 Refund Amount: {{6}}
 Any refund amount will be sent to you by our team.
 
-For any help, please reply to this message or call us.
+For any help, please call or WhatsApp us on +91 99029 23656.
 
 Team MovieBash 🍿`,
   reminder: `⏰ *BOOKING REMINDER* 🎬
 
 Hi {{1}},
 
-Your celebration with us is today! 🎉
+Your celebration with us is {{2}}! 🎉
 
 🎫 *Booking Details*
-Ticket No: {{2}}
-Time: {{3}}
-Theatre: {{4}}
-Branch: {{5}}
+Ticket No: {{3}}
+Time: {{4}}
+Theatre: {{5}}
+Branch: {{6}}
 
-💰 Balance Due: {{6}}
+💰 Balance Due: {{7}}
+
+📋 *Please note*
+• Alcohol, smoking and pets are not allowed.
+• Party poppers and snow sprays are not allowed.
+• Please vacate the theatre by your end time.
+• Damages are charged, and a cleaning fee of up to ₹500 applies if extensive cleaning is needed.
+• OTT: please use your own subscription.
+
+Full terms: {{8}}
 
 Please carry a valid ID proof.
+For any help, call or WhatsApp us on +91 99029 23656.
 Team MovieBash 🍿`,
   admin_alert: `🔔 *PAYMENT TO VERIFY*
 
