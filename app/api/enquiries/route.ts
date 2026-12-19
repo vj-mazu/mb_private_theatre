@@ -2,7 +2,7 @@ import { strictPhone } from '@/lib/server/bookings';
 import { isRealDate, isValidPhone } from '@/lib/booking-rules';
 import { z } from 'zod';
 import { one } from '@/lib/server/db';
-import { sendWhatsApp } from '@/lib/server/whatsapp';
+import { sendWhatsApp, teamNumber } from '@/lib/server/whatsapp';
 import { ok, route } from '@/lib/server/api';
 import { rateLimit } from '@/lib/server/rate-limit';
 
@@ -22,9 +22,10 @@ export const POST = route(async (req: Request) => {
   const row = await one<{ id: number }>(
     'INSERT INTO enquiries (name, phone, email, branch, occasion, preferred_date, message) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id',
     [d.name, d.phone, d.email, d.branch, d.occasion, d.preferred_date, d.message]);
-  if (process.env.WHATSAPP_ADMIN_NUMBER) {
+  const team = await teamNumber({ name: d.branch });
+  if (team) {
     await sendWhatsApp({
-      to: process.env.WHATSAPP_ADMIN_NUMBER, kind: 'enquiry_alert', branch: d.branch,
+      to: team, kind: 'enquiry_alert', branch: d.branch,
       vars: [d.name, d.phone, [d.branch, d.occasion, d.preferred_date].filter(Boolean).join(' · ') || '—', d.message || '—'],
     });
   }

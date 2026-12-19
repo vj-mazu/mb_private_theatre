@@ -47,6 +47,7 @@ next-env.d.ts
 .dev.pid
 /backups
 /.next-test/
+/.next-build/
 
 # playwright
 /test-results/

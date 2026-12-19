@@ -124,7 +124,7 @@ expired payment holds, cancellations and revenue. The booking tests use a separa
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | yes | The main admin login. Set again on every start, so change the password here (10+ characters), then run `bash deploy/update.sh` |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | optional | Meta WhatsApp Cloud API: automatic messages |
 | `WHATSAPP_TEMPLATE_*` | optional | Approved template names, for messages outside the 24-hour chat window |
-| `WHATSAPP_ADMIN_NUMBER` | recommended | Admin's WhatsApp (e.g. `919448986953`). Gets an alert the moment a guest uploads the payment screenshot (with a link to open the booking), and for each enquiry |
+| `WHATSAPP_ADMIN_NUMBER` | recommended | Fallback team WhatsApp (e.g. `919902923656`). Team alerts (payment screenshot uploaded, enquiry, copy of confirmation and final bill) go to the **branch's phone** from Admin → Catalog → Branches; this number is used only when a branch has no phone |
 | `WHATSAPP_TEMPLATE_ADMIN_ALERT` | recommended | Approved template for that alert, so it arrives even if the admin number has not messaged the business number in the last 24 hours (see below) |
 
 ### Admin payment alert template

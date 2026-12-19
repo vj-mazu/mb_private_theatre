@@ -1,5 +1,5 @@
 import 'server-only';
-import { q } from './db';
+import { q, one } from './db';
 import { addDays, chargedQty, formatDate, inr, todayIST, type BookingItem } from '../booking-rules';
 import { MESSAGE_FORMATS, fillMessage } from '../message-formats';
 import { ticketPath } from './ticket-key';
@@ -15,7 +15,8 @@ import { ticketPath } from './ticket-key';
  *   WHATSAPP_TEMPLATE_<KIND>  optional approved template name per kind
  *                             (CONFIRMATION, RECEIVED, RESCHEDULE, CANCELLATION, REMINDER, COMPLETED, ADMIN_ALERT, ENQUIRY_ALERT).
  *                             The variables each template takes are listed in docs/WHATSAPP_TEMPLATES.md.
- *   WHATSAPP_ADMIN_NUMBER     optional, gets an alert when a guest uploads a payment screenshot (and for each enquiry)
+ *   WHATSAPP_ADMIN_NUMBER     optional fallback for team alerts. Each branch's alerts (payment to verify, copies of the
+ *                             confirmation and final bill, enquiries) go to that branch's phone number shown on the website.
  *
  * Without a template, the same wording is sent as plain text. Meta only delivers plain text
  * inside the 24-hour customer service window, so templates are recommended.
@@ -36,7 +37,7 @@ function normalizePhone(phone: string): string {
 
 interface BookingForMessage {
   id: number; ref: string; customer_name: string; phone: string; whatsapp: string; booking_date: string; slot_label: string;
-  theatre_name: string; branch_name: string; total: number; amount_paid: number; refund_amount?: number; discount?: number; extra_hour_amount?: number; cake_amount?: number; notes?: string;
+  theatre_name: string; branch_name: string; total: number; amount_paid: number; refund_amount?: number; discount?: number; extra_hour_amount?: number; cake_amount?: number; notes?: string; branch_phone?: string;
   special_person_name?: string; occasion?: string; package_name?: string; extra_persons?: number; extra_hours?: number;
   cake_name?: string; package_includes?: string[]; items?: BookingItem[];
 }
@@ -243,10 +244,20 @@ export async function sendConfirmation(booking: BookingForMessage) {
   return sendWithAdminCopy('confirmation', booking);
 }
 
-/** Sends a booking message to the guest and the same message to the admin number (once, when they differ). */
+/**
+ * The team number for a branch: its phone as shown on the website (Admin → Branches), so Electronic City alerts go to the
+ * Electronic City number and BTM alerts to the BTM number. Without a branch or a usable number: WHATSAPP_ADMIN_NUMBER.
+ */
+export async function teamNumber(branch?: { phone?: string | null; name?: string | null }): Promise<string> {
+  let phone = String(branch?.phone || '');
+  if (!phone && branch?.name) phone = (await one<{ phone: string }>('SELECT phone FROM branches WHERE name=$1', [branch.name]).catch(() => null))?.phone || '';
+  return normalizePhone(phone).length >= 11 ? phone : (process.env.WHATSAPP_ADMIN_NUMBER || '');
+}
+
+/** Sends a booking message to the guest and the same message to the branch's team number (once, when they differ). */
 export async function sendWithAdminCopy(kind: MessageKind, booking: BookingForMessage) {
   const guestTo = booking.whatsapp || booking.phone;
-  const adminTo = process.env.WHATSAPP_ADMIN_NUMBER || '';
+  const adminTo = await teamNumber({ phone: booking.branch_phone });
   const copy = adminTo && normalizePhone(adminTo) !== normalizePhone(guestTo);
   const [guest] = await Promise.all([
     sendWhatsApp({ to: guestTo, kind, booking }),

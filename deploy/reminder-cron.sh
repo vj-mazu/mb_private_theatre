@@ -4,7 +4,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SECRET=$(grep -E '^CRON_SECRET=' .env 2>/dev/null | head -1 | cut -d= -f2- || true)
-LINE="30 20 * * * cd $(pwd) && docker compose exec -T app wget -qO- --header=\"Authorization: Bearer \$(grep -E '^CRON_SECRET=' .env | cut -d= -f2-)\" http://127.0.0.1:3000/api/cron/reminders >> backups/reminders.log 2>&1"
+if [ -f /etc/systemd/system/moviebash.service ]; then
+  # No-Docker install (deploy/lightsail-install.sh): the site listens on 127.0.0.1:3000.
+  LINE="30 20 * * * cd $(pwd) && curl -fsS -H \"Authorization: Bearer \$(grep -E '^CRON_SECRET=' .env | cut -d= -f2-)\" http://127.0.0.1:3000/api/cron/reminders >> backups/reminders.log 2>&1"
+else
+  LINE="30 20 * * * cd $(pwd) && docker compose exec -T app wget -qO- --header=\"Authorization: Bearer \$(grep -E '^CRON_SECRET=' .env | cut -d= -f2-)\" http://127.0.0.1:3000/api/cron/reminders >> backups/reminders.log 2>&1"
+fi
 CURRENT=$( (crontab -l 2>/dev/null || true) | grep -v 'api/cron/reminders' || true)
 if [ -n "$SECRET" ]; then
   printf '%s\n%s\n' "$CURRENT" "$LINE" | sed '/^$/d' | crontab -

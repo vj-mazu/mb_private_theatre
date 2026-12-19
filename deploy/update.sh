@@ -6,6 +6,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Installed without Docker (AWS Lightsail, deploy/lightsail-install.sh)? Use that update instead.
+if [ -f /etc/systemd/system/moviebash.service ]; then exec bash deploy/lightsail-update.sh "$@"; fi
+
 say() { printf '\n\033[1;34m> %s\033[0m\n' "$1"; }
 
 [ -f .env ] || { echo "No .env here. Run the installer first: sudo bash deploy/install.sh"; exit 1; }
@@ -17,7 +20,7 @@ if docker compose ps --status running app 2>/dev/null | grep -q app; then
 fi
 
 say "Downloading the newest code"
-git pull --ff-only
+git pull --ff-only origin main
 
 say "Building and restarting (2-5 minutes; the site stays on while it builds, then restarts in a few seconds)"
 docker compose up -d --build

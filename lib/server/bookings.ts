@@ -5,7 +5,7 @@ import { q, one, tx, audit } from './db';
 import { getSettings } from './catalog';
 import { invalidateContent } from './cache';
 import { reserveTime } from './occupancy';
-import { sendConfirmation, sendWhatsApp } from './whatsapp';
+import { sendConfirmation, sendWhatsApp, teamNumber } from './whatsapp';
 import { MAX_EXTRA_HOURS, shortPackagePrice, shortSlotDiscount, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, isValidPhone, cakeCharge, kgLabel, normalizeKg, CAKE_MAX_KG, CAKE_MIN_KG, computeQuote, couponDiscount, isSlotExpired, slotLabel, todayIST, type BookingItem, addMonths, isRealDate } from '../booking-rules';
 
 export class BookingError extends Error {
@@ -93,10 +93,11 @@ ${r.package_name} · ₹${Number(r.total).toLocaleString("en-IN")}`;
       if (ins) alerts.push({ branch: info?.branch || '', vars: [r.customer_name, r.phone, [info?.branch, r.occasion, `${d}/${m}/${y}`].filter(Boolean).join(' · '), msg] });
     } catch (e) { console.error('abandoned-payment enquiry failed', e); }
   }
-  if (alerts.length && process.env.WHATSAPP_ADMIN_NUMBER) {
-    for (const a of alerts) {
-      try { await sendWhatsApp({ to: process.env.WHATSAPP_ADMIN_NUMBER, kind: 'enquiry_alert', vars: a.vars, branch: a.branch }); } catch (e) { console.error(e); }
-    }
+  for (const a of alerts) {
+    try {
+      const team = await teamNumber({ name: a.branch });
+      if (team) await sendWhatsApp({ to: team, kind: 'enquiry_alert', vars: a.vars, branch: a.branch });
+    } catch (e) { console.error(e); }
   }
   const counts = new Map<string, number>();
   for (const r of released) {

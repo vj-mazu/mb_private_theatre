@@ -86,7 +86,8 @@ systemctl restart cron 2>/dev/null || true   # cron reads the timezone only at s
 
 say "Scheduling a nightly database backup at 12:00 midnight (keeps the latest 7)"
 CRON="0 0 * * * cd $(pwd) && docker compose exec -T app node scripts/db-backup.js >> backups/backup.log 2>&1"
-( crontab -l 2>/dev/null | grep -v 'scripts/db-backup.js' ; echo "$CRON" ) | crontab -
+CURRENT=$( (crontab -l 2>/dev/null || true) | grep -v 'scripts/db-backup.js' || true)   # a new server has no crontab yet
+printf '%s\n%s\n' "$CURRENT" "$CRON" | sed '/^$/d' | crontab -
 
 say "Scheduling the automatic reminder at 8:30 PM (tomorrow's bookings)"
 bash deploy/reminder-cron.sh

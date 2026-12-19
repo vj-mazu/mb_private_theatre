@@ -1,7 +1,7 @@
 import { one } from '@/lib/server/db';
 import { getBooking, recordEvent, releaseExpiredHolds } from '@/lib/server/bookings';
 import { saveUpload } from '@/lib/server/files';
-import { sendWhatsApp } from '@/lib/server/whatsapp';
+import { sendWhatsApp, teamNumber } from '@/lib/server/whatsapp';
 import { ok, route, HttpError } from '@/lib/server/api';
 import { rateLimit } from '@/lib/server/rate-limit';
 import { ticketKeyOk } from '@/lib/server/ticket-key';
@@ -30,9 +30,10 @@ export const POST = route(async (req: Request, { params }: { params: { ref: stri
     getBooking({ id: booking.id }),
   ]);
   if (fresh) {
+    const team = await teamNumber({ phone: fresh.branch_phone });
     await Promise.all([
       updated.was === 'awaiting_payment' ? sendWhatsApp({ to: fresh.whatsapp || fresh.phone, kind: 'received', booking: fresh }) : null,
-      process.env.WHATSAPP_ADMIN_NUMBER ? sendWhatsApp({ to: process.env.WHATSAPP_ADMIN_NUMBER, kind: 'admin_alert', booking: fresh }) : null,
+      team ? sendWhatsApp({ to: team, kind: 'admin_alert', booking: fresh }) : null,
     ]);
   }
   return ok({ status: 'payment_review' });
