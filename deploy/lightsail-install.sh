@@ -60,7 +60,13 @@ if [ -f .env ]; then
   say ".env already exists - keeping your settings"
 else
   say "A few questions (press Enter to accept the suggestion)"
-  DOMAIN=$(ask "Your domain (without https://)" "moviebash.in")
+  DOMAIN=""
+  while ! printf '%s' "$DOMAIN" | grep -qE '^[a-z0-9-]+(\.[a-z0-9-]+)+$'; do
+    DOMAIN=$(ask "Your domain, like moviebash.in (no https://, no www)" "")
+    # Accept https://www.Example.com/ too: keep only example.com
+    DOMAIN=$(printf '%s' "$DOMAIN" | tr 'A-Z' 'a-z' | sed -E 's#^[a-z]+://##; s#^www\.##; s#/.*$##; s#[[:space:]]##g')
+    printf '%s' "$DOMAIN" | grep -qE '^[a-z0-9-]+(\.[a-z0-9-]+)+$' || echo "That is not a domain. Type it like: moviebash.in"
+  done
   DB_NAME=$(ask "Database name" "moviebash")
   DB_USER=$(ask "Database user" "moviebash")
   DB_PASS=$(ask "Database password (Enter = generate a strong one)" "$(secret 32 28)")

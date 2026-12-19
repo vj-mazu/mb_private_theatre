@@ -22,7 +22,12 @@ export async function revenueReport(from: string, to: string, branch?: number, t
      FROM bookings bk JOIN theatres t ON t.id=bk.theatre_id JOIN branches br ON br.id=bk.branch_id
      WHERE ${where} GROUP BY 1 ORDER BY revenue DESC`, params);
 
-  const [[totals], [advances], daily, byBranch, byTheatre, bySource, byPackage, methods] = await Promise.all([
+  // Every booking made for these dates (not deleted, not cancelled), whatever its status, versus the ones closed (completed).
+  const regParams: unknown[] = [from, to];
+  let regWhere = `NOT is_deleted AND status <> 'cancelled' AND booking_date BETWEEN $1 AND $2`;
+  if (branch) { regParams.push(branch); regWhere += ` AND branch_id = $3`; }
+
+  const [[totals], [advances], daily, byBranch, byTheatre, bySource, byPackage, methods, [registered]] = await Promise.all([
     q<any>(`SELECT count(*)::int AS bookings, COALESCE(sum(amount_paid),0)::int AS revenue, COALESCE(sum(amount_paid),0)::int AS collected,
               COALESCE(sum(discount),0)::int AS discounts, COALESCE(sum(items_amount + cake_amount),0)::int AS addons,
               count(*) FILTER (WHERE status='completed')::int AS closed
@@ -41,6 +46,7 @@ export async function revenueReport(from: string, to: string, branch?: number, t
     group('bk.package_name'),
     q(`SELECT pm.method AS label, count(*)::int AS payments, COALESCE(sum(pm.amount),0)::int AS amount
        FROM payments pm JOIN bookings bk ON bk.id=pm.booking_id WHERE ${where} GROUP BY 1 ORDER BY amount DESC`, params),
+    q<any>(`SELECT count(*)::int AS registered FROM bookings WHERE ${regWhere}`, regParams),
   ]);
-  return { totals, advances, daily, byBranch, byTheatre, bySource, byPackage, methods };
+  return { totals, advances, daily, byBranch, byTheatre, bySource, byPackage, methods, registered: registered?.registered ?? 0 };
 }

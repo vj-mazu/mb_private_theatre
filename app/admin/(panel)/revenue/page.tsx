@@ -72,6 +72,22 @@ export default function RevenuePage() {
 
       {d?.error ? <p className="text-sm text-red-600">{d.error}</p> : (
       <>
+      <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          ...PAYMENT_METHODS.map((p) => [p.label, d && inr((d.methods || []).find((m: any) => m.label === p.value)?.amount || 0), `Received by ${p.label.toLowerCase()}`]),
+          ['Total received', d && inr((d.methods || []).reduce((s: number, m: any) => s + m.amount, 0)), 'Cash + UPI + card + bank'],
+          ['Bookings registered', d?.registered, 'All bookings for these dates (not cancelled)'],
+          ['Bookings completed', t?.bookings, 'Closed bookings'],
+        ].map(([label, value, hint], i) => (
+          <motion.div key={label as string} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}
+            className={cn('card p-4', label === 'Total received' && 'border-brand-300 bg-brand-50')}>
+            <p className="text-xs font-semibold uppercase tracking-wide text-navy-soft">{label}</p>
+            <p className="mt-1.5 text-2xl font-bold tabular-nums">{value ?? <span className="skeleton inline-block h-7 w-20" />}</p>
+            <p className="mt-0.5 text-[11px] text-navy-faint">{hint}</p>
+          </motion.div>
+        ))}
+      </div>
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         {kpis.map(([label, value, hint], i) => (
           <motion.div key={label as string} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }} className="card p-4">
