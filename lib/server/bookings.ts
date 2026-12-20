@@ -459,7 +459,12 @@ export async function setStatus(bookingId: number, status: string, by: string, e
     if (status === 'completed') { params.push(by); sets.push('closed_at=now()', `closed_by=$${params.length}`); }
     if (status === 'cancelled') {
       params.push(String(extra.reason || '')); sets.push(`cancel_reason=$${params.length}`);
-      params.push(Number(extra.refund) || 0); sets.push(`refund_amount=$${params.length}`);
+      const refund = Number(extra.refund) || 0;
+      params.push(refund); sets.push(`refund_amount=$${params.length}`);
+      if (refund > 0) {
+        params.push(['upi', 'cash', 'card', 'bank'].includes(String(extra.refund_method)) ? String(extra.refund_method) : 'upi');
+        sets.push(`refund_method=$${params.length}`, 'refunded_at=now()');
+      }
     }
     await q(`UPDATE bookings SET ${sets.join(', ')} WHERE id=$1`, params, c);
     if (status === 'cancelled' && before.status !== 'cancelled' && before.coupon_code) {

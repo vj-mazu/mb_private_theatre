@@ -56,7 +56,7 @@ const LEGACY_TABLES = [
   'booking_addons', 'enquiries', 'newsletter_subscribers', 'faqs', 'testimonials',
 ];
 const TABLES = [
-  'showcase_videos', 'audit_log', 'whatsapp_messages', 'booking_events', 'payments', 'bookings', 'users', 'coupons', 'gallery',
+  'showcase_videos', 'expenses', 'audit_log', 'whatsapp_messages', 'booking_events', 'payments', 'bookings', 'users', 'coupons', 'gallery',
   'occasions', 'addons', 'cakes', 'package_prices', 'packages', 'slots', 'theatres', 'branches', 'settings', 'files',
 ];
 

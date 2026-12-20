@@ -236,6 +236,23 @@ CREATE TABLE IF NOT EXISTS audit_log (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Shop expenses (Dec 2026): date, branch, name and amount. Staff add their own and may fix them on the day they were added.
+CREATE TABLE IF NOT EXISTS expenses (
+  id            SERIAL PRIMARY KEY,
+  spent_on      DATE NOT NULL,
+  branch_id     INTEGER REFERENCES branches(id) ON DELETE SET NULL,
+  name          TEXT NOT NULL,
+  amount        INTEGER NOT NULL CHECK (amount > 0),
+  created_by    TEXT NOT NULL DEFAULT '',
+  created_by_id INTEGER,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS expenses_date_idx ON expenses (spent_on, branch_id);
+-- How a refund was paid back (upi | cash | card | bank) and when, so the Revenue page's Cash / UPI cards can subtract it.
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_method TEXT NOT NULL DEFAULT '';
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refunded_at TIMESTAMPTZ;
+
 -- Forward-compatible column additions for existing databases
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cake_id INTEGER REFERENCES cakes(id) ON DELETE SET NULL;
 

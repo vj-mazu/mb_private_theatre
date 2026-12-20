@@ -8,8 +8,8 @@ import {
 import { StatusBadge } from '@/components/admin/StatusBadge';
 import { CloseBookingModal } from '@/components/admin/CloseBookingModal';
 import { PaymentModal, PaymentsCard } from '@/components/admin/PaymentsCard';
-import { Badge, Button, Field, Input, Modal, Textarea, api, cn, useConfirm, useToast } from '@/components/ui';
-import { SOURCES, chargedQty, formatDate, formatStamp, inr, policyRefund } from '@/lib/booking-rules';
+import { Badge, Button, Field, Input, Modal, Select, Textarea, api, cn, useConfirm, useToast } from '@/components/ui';
+import { PAYMENT_METHODS, SOURCES, chargedQty, formatDate, formatStamp, inr, policyRefund } from '@/lib/booking-rules';
 
 export default function BookingDetail({ params }: { params: { id: string } }) {
   const toast = useToast();
@@ -165,7 +165,7 @@ export default function BookingDetail({ params }: { params: { id: string } }) {
         onSubmit={(p) => act({ action: 'confirm', advance: p.amount, method: p.method, note: p.note }, 'Booking confirmed')} />
       <CancelModal open={modal === 'cancel'} onClose={() => setModal('')} busy={busy} paid={b.amount_paid}
         suggested={policyRefund(String(b.booking_date).slice(0, 10), b.slot_label, b.amount_paid)}
-        onSubmit={(reason, refund) => act({ action: 'cancel', reason, refund }, 'Booking cancelled')} />
+        onSubmit={(reason, refund, refund_method) => act({ action: 'cancel', reason, refund, refund_method }, 'Booking cancelled')} />
       <CloseBookingModal open={modal === 'close'} onClose={() => setModal('')} booking={b} input={d.input} onDone={() => { setModal(''); toast('Booking completed'); load(); }} />
       <WhatsAppModal open={modal === 'whatsapp'} onClose={() => setModal('')} busy={busy} messages={d.messages} waLink={d.waLink}
         onSend={(kind, text) => act({ action: 'whatsapp', kind, text }, 'WhatsApp message sent')} />
@@ -206,14 +206,15 @@ function BillRow({ label, value, strong, zeroLabel }: { label: string; value: nu
 }
 
 function CancelModal({ open, onClose, busy, paid, suggested, onSubmit }: {
-  open: boolean; onClose: () => void; busy: boolean; paid: number; suggested: number; onSubmit: (reason: string, refund: number) => void;
+  open: boolean; onClose: () => void; busy: boolean; paid: number; suggested: number; onSubmit: (reason: string, refund: number, method: string) => void;
 }) {
   const [reason, setReason] = useState('');
   const [refund, setRefund] = useState(0);
-  useEffect(() => { if (open) { setReason(''); setRefund(suggested); } }, [open, suggested]);
+  const [method, setMethod] = useState('upi');
+  useEffect(() => { if (open) { setReason(''); setRefund(suggested); setMethod('upi'); } }, [open, suggested]);
   return (
     <Modal open={open} onClose={onClose} title="Cancel booking" size="sm"
-      footer={<><Button variant="secondary" onClick={onClose}>Keep booking</Button><Button variant="danger" loading={busy} onClick={() => onSubmit(reason, refund)}>Cancel booking</Button></>}>
+      footer={<><Button variant="secondary" onClick={onClose}>Keep booking</Button><Button variant="danger" loading={busy} onClick={() => onSubmit(reason, refund, method)}>Cancel booking</Button></>}>
       <div className="space-y-4">
         <Field label="Reason" hint="The slot becomes free again and the guest is informed on WhatsApp.">
           <Textarea value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -222,6 +223,13 @@ function CancelModal({ open, onClose, busy, paid, suggested, onSubmit }: {
           <Input inputMode="numeric" value={refund} disabled={paid <= 0} onFocus={(e) => e.target.select()}
             onChange={(e) => setRefund(Math.min(paid, Number(e.target.value.replace(/\D/g, '')) || 0))} />
         </Field>
+        {refund > 0 && (
+          <Field label="Refund paid by" hint="Used on the Revenue page so the Cash and UPI cards show what you really hold.">
+            <Select value={method} onChange={(e) => setMethod(e.target.value)}>
+              {PAYMENT_METHODS.map((pm) => <option key={pm.value} value={pm.value}>{pm.label}</option>)}
+            </Select>
+          </Field>
+        )}
       </div>
     </Modal>
   );

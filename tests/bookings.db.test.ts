@@ -26,6 +26,7 @@ const skip = !TEST_URL ? 'no DATABASE_URL: database tests skipped' : false;
 let m: typeof import('../lib/server/bookings.ts');
 let occupancy: typeof import('../lib/server/occupancy.ts');
 let revenue: typeof import('../lib/server/revenue.ts');
+let expenses: typeof import('../lib/server/expenses.ts');
 let db: typeof import('../lib/server/db.ts');
 
 const STAFF = { kind: 'staff', name: 'Test staff', role: 'admin', branch_id: null } as const;
@@ -59,6 +60,7 @@ before(async () => {
   m = await import('../lib/server/bookings.ts');
   occupancy = await import('../lib/server/occupancy.ts');
   revenue = await import('../lib/server/revenue.ts');
+  expenses = await import('../lib/server/expenses.ts');
 
   const theatres = await db.q<any>(`SELECT t.id, t.branch_id, t.base_capacity, t.extra_hour_price FROM theatres t
     JOIN branches b ON b.id=t.branch_id WHERE t.is_active AND b.is_active ORDER BY t.id`);
@@ -81,7 +83,7 @@ before(async () => {
 
 beforeEach(async () => {
   if (skip) return;
-  await db.q('DELETE FROM payments; DELETE FROM booking_events; DELETE FROM whatsapp_messages; DELETE FROM bookings; DELETE FROM slot_blocks;');
+  await db.q('DELETE FROM expenses; DELETE FROM payments; DELETE FROM booking_events; DELETE FROM whatsapp_messages; DELETE FROM bookings; DELETE FROM slot_blocks;');
   await db.q("DELETE FROM coupons WHERE code LIKE 'TEST%'");
 });
 
@@ -172,7 +174,7 @@ test('coupons: the discount is applied, counted once, and given back when the bo
   await assert.rejects(m.createBooking(form({ coupon_code: 'NOPE99' }), CUSTOMER), /not valid/);
 });
 
-test('revenue counts only completed bookings; advances are shown separately', { skip }, async () => {
+test('revenue = closed bookings + money kept from cancellations; advances on open bookings are shown separately', { skip }, async () => {
   const today = todayIST();
   // Completed: 500 advance + 1000 at closing = 1500 revenue.
   const done = await m.createBooking(form({ advance: 500 }), STAFF);
@@ -183,17 +185,92 @@ test('revenue counts only completed bookings; advances are shown separately', { 
   // Confirmed with an advance, but the date has passed and it was never closed (guest did not come).
   const noShow = await m.createBooking(form({ slot_id: fx.other, advance: 300 }), STAFF);
   await db.q('UPDATE bookings SET booking_date=$2 WHERE id=$1', [noShow.id, addDays(today, -3)]);
-  // Cancelled with an advance: not revenue, not an advance.
+  // Cancelled with an advance that is kept (not refunded): real income, counted in revenue. Not an "advance held".
   const gone = await m.createBooking(form({ slot_id: fx.other, booking_date: addDays(DATE, 1), advance: 400 }), STAFF);
   await m.setStatus(gone.id, 'cancelled', 'Test staff', { reason: 'test' });
+  // Cancelled and fully refunded: nothing kept, so not revenue.
+  const refunded = await m.createBooking(form({ slot_id: fx.second, booking_date: addDays(DATE, 2), advance: 250 }), STAFF);
+  await m.setStatus(refunded.id, 'cancelled', 'Test staff', { reason: 'test', refund: 250 });
+  // Cancelled with half refunded: only the part kept counts.
+  const half = await m.createBooking(form({ slot_id: fx.second, booking_date: addDays(DATE, 3), advance: 600 }), STAFF);
+  await m.setStatus(half.id, 'cancelled', 'Test staff', { reason: 'test', refund: 200 });
 
   const r = await revenue.revenueReport(addDays(today, -10), addDays(today, 40), undefined, today);
-  assert.equal(r.totals.bookings, 1);
-  assert.equal(r.totals.revenue, 1500);
+  assert.equal(r.totals.bookings, 1);            // closed bookings only
+  assert.equal(r.totals.cancelled_count, 2);
+  assert.equal(r.totals.cancelled_kept, 800);    // 400 kept + (600 - 200) kept; the fully refunded 250 is not counted
+  assert.equal(r.totals.revenue, 2300);          // 1500 closed + 800 kept
   assert.equal(r.advances.upcoming, 700);
   assert.equal(r.advances.upcoming_count, 1);
   assert.equal(r.advances.no_show, 300);
   assert.equal(r.advances.no_show_count, 1);
+});
+
+test('revenue page: cash and UPI include advances; expenses and net profit follow the dates and branch', { skip }, async () => {
+  const today = todayIST();
+  // Closed: 500 UPI advance + 1000 cash at closing = 1500 revenue.
+  const done = await m.createBooking(form({ advance: 500, payment_method: 'upi' }), STAFF);
+  await m.addPayment(done.id, 1000, 'cash', 'Final payment', 'Test staff');
+  await m.setStatus(done.id, 'completed', 'Test staff');
+  // Still to come: the 700 cash advance is money in hand, so it shows in Cash, but it is not revenue yet.
+  await m.createBooking(form({ slot_id: fx.second, advance: 700, payment_method: 'cash' }), STAFF);
+  // Cancelled, advance kept: the money stays in the UPI card. A website booking waiting for payment: nothing received yet.
+  const gone = await m.createBooking(form({ slot_id: fx.other, booking_date: addDays(DATE, 1), advance: 400, payment_method: 'upi' }), STAFF);
+  await m.setStatus(gone.id, 'cancelled', 'Test staff', { reason: 'test' });
+  // Cancelled, 300 cash advance with 200 refunded in cash: Cash card keeps only 100.
+  const part = await m.createBooking(form({ slot_id: fx.other, booking_date: addDays(DATE, 3), advance: 300, payment_method: 'cash' }), STAFF);
+  await m.setStatus(part.id, 'cancelled', 'Test staff', { reason: 'test', refund: 200, refund_method: 'cash' });
+  await m.createBooking(form({ slot_id: fx.other, booking_date: addDays(DATE, 2) }), CUSTOMER);
+
+  const admin = { id: 1, name: 'Admin', username: 'admin', role: 'admin', branch_id: null } as const;
+  await expenses.addExpense(admin, { spent_on: today, branch_id: fx.branch, name: 'Balloons', amount: 300 });
+
+  const r = await revenue.revenueReport(addDays(today, -10), addDays(today, 40), undefined, today);
+  const by = (label: string) => r.received.methods.find((x: any) => x.label === label)?.amount ?? 0;
+  assert.equal(by('upi'), 900);
+  assert.equal(by('cash'), 1800);                // 1000 + 700 + 300 - 200 refunded
+  assert.equal(r.received.total, 2700);
+  assert.equal(r.totals.revenue, 2000);          // 1500 closed + 400 kept + 100 kept
+  assert.equal(r.expenses, 300);
+  assert.equal(r.net, 1700);
+
+  // Another branch sees none of it.
+  const otherBranch = await db.one<any>('SELECT id FROM branches WHERE id <> $1 ORDER BY id LIMIT 1', [fx.branch]);
+  if (otherBranch) {
+    const o = await revenue.revenueReport(addDays(today, -10), addDays(today, 40), otherBranch.id, today);
+    assert.equal(o.received.total, 0);
+    assert.equal(o.expenses, 0);
+  }
+});
+
+test('expenses: staff add their own and change them only on the day they added them; admins change anything', { skip }, async () => {
+  const today = todayIST();
+  const a = { id: 101, name: 'Staff A', username: 'a', role: 'staff', branch_id: null } as const;
+  const b = { id: 102, name: 'Staff B', username: 'b', role: 'staff', branch_id: null } as const;
+  const admin = { id: 1, name: 'Admin', username: 'admin', role: 'admin', branch_id: null } as const;
+
+  const id = await expenses.addExpense(a, { spent_on: today, branch_id: fx.branch, name: 'Cake', amount: 450 });
+  // Staff see only their own entries; the admin sees all.
+  assert.equal((await expenses.listExpenses(a, today, today)).rows.length, 1);
+  assert.equal((await expenses.listExpenses(b, today, today)).rows.length, 0);
+  assert.equal((await expenses.listExpenses(admin, today, today)).rows.length, 1);
+
+  await expenses.updateExpense(a, id, { spent_on: today, branch_id: fx.branch, name: 'Cake (1 kg)', amount: 500 });
+  assert.equal((await expenses.listExpenses(admin, today, today)).total, 500);
+  // Another staff member cannot touch it.
+  await assert.rejects(expenses.deleteExpense(b, id), /only on the day you added/);
+  // The next day the staff member can no longer change it; the admin still can.
+  await db.q("UPDATE expenses SET created_at = now() - interval '2 days' WHERE id=$1", [id]);
+  await assert.rejects(expenses.updateExpense(a, id, { spent_on: today, branch_id: fx.branch, name: 'x', amount: 1 }), /only on the day you added/);
+  await expenses.updateExpense(admin, id, { spent_on: today, branch_id: fx.branch, name: 'Cake', amount: 480 });
+  await expenses.deleteExpense(admin, id);
+  assert.equal((await expenses.listExpenses(admin, today, today)).rows.length, 0);
+});
+
+test('expenses: a staff account tied to a branch records only that branch', () => {
+  assert.equal(expenses.branchFor({ role: 'staff', branch_id: 2 }, 1), 2);
+  assert.equal(expenses.branchFor({ role: 'staff', branch_id: null }, 1), 1);
+  assert.equal(expenses.branchFor({ role: 'admin', branch_id: 2 }, 1), 1);
 });
 
 // ---- Short slots: a test room with slots 5:00-7:00 PM, 7:15-9:15 PM, 9:30-11:00 PM (1½ h, after 9 PM). ----

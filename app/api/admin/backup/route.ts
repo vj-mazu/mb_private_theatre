@@ -5,7 +5,7 @@ import { todayIST } from '@/lib/booking-rules';
 export const dynamic = 'force-dynamic';
 
 const TABLES = ['settings', 'branches', 'theatres', 'slots', 'packages', 'package_prices', 'cakes', 'addons', 'occasions', 'gallery',
-  'coupons', 'promos', 'testimonials', 'faqs', 'enquiries', 'users', 'bookings', 'payments', 'booking_events', 'whatsapp_messages', 'audit_log', 'slot_blocks', 'showcase_videos'];
+  'coupons', 'promos', 'testimonials', 'faqs', 'enquiries', 'users', 'bookings', 'payments', 'expenses', 'booking_events', 'whatsapp_messages', 'audit_log', 'slot_blocks', 'showcase_videos'];
 
 /** Full JSON backup. Add ?files=1 to include uploaded images (base64). */
 export const GET = route(async (req: Request) => {

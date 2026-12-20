@@ -40,11 +40,10 @@ export default function RevenuePage() {
   const t = d?.totals;
   const max = Math.max(1, ...(d?.daily || []).map((x: any) => x.revenue));
   const kpis = [
-    ['Closed bookings', t?.bookings, 'Only completed bookings count'],
-    ['Revenue', t && inr(t.revenue), 'Money received at closing (advance + final)'],
     ['Average per booking', t && inr(t.bookings ? Math.round(t.revenue / t.bookings) : 0), 'Revenue ÷ closed bookings'],
     ['Advance · upcoming', d?.advances && inr(d.advances.upcoming), `${d?.advances?.upcoming_count ?? 0} bookings paid advance, not yet closed`],
     ['Advance · guest did not come', d?.advances && inr(d.advances.no_show), `${d?.advances?.no_show_count ?? 0} past bookings never closed — not in revenue`],
+    ['Kept from cancellations', t && inr(t.cancelled_kept), `${t?.cancelled_count ?? 0} cancelled bookings: paid minus refunded. Counted in Revenue`],
     ['Add-ons & cakes', t && inr(t.addons), 'Extra sales'],
     ['Discounts given', t && inr(t.discounts), 'Coupons + manual'],
   ];
@@ -74,13 +73,16 @@ export default function RevenuePage() {
       <>
       <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          ...PAYMENT_METHODS.map((p) => [p.label, d && inr((d.methods || []).find((m: any) => m.label === p.value)?.amount || 0), `Received by ${p.label.toLowerCase()}`]),
-          ['Total received', d && inr((d.methods || []).reduce((s: number, m: any) => s + m.amount, 0)), 'Cash + UPI + card + bank'],
+          ...[...PAYMENT_METHODS].sort((a, b) => (a.value === 'cash' ? -1 : b.value === 'cash' ? 1 : 0)).map((p) => [p.label, d && inr((d.received?.methods || []).find((m: any) => m.label === p.value)?.amount || 0), `${p.label} received, advances included`]),
+          ['Total received', d && inr(d.received?.total || 0), 'All money received in these dates (by the day it was paid)'],
+          ['Total expenses', d && inr(d.expenses || 0), 'Added in the Expenses tab'],
+          ['Revenue', t && inr(t.revenue), 'Closed bookings + advance kept from cancellations'],
+          ['Net profit', d && (d.net < 0 ? `−${inr(-d.net)}` : inr(d.net || 0)), 'Revenue − expenses'],
           ['Bookings registered', d?.registered, 'All bookings for these dates (not cancelled)'],
           ['Bookings completed', t?.bookings, 'Closed bookings'],
         ].map(([label, value, hint], i) => (
-          <motion.div key={label as string} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}
-            className={cn('card p-4', label === 'Total received' && 'border-brand-300 bg-brand-50')}>
+          <motion.div key={label as string} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}
+            className={cn('card p-4', (label === 'Total received' || label === 'Net profit') && 'border-brand-300 bg-brand-50')}>
             <p className="text-xs font-semibold uppercase tracking-wide text-navy-soft">{label}</p>
             <p className="mt-1.5 text-2xl font-bold tabular-nums">{value ?? <span className="skeleton inline-block h-7 w-20" />}</p>
             <p className="mt-0.5 text-[11px] text-navy-faint">{hint}</p>
