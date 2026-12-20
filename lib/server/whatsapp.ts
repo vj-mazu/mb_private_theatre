@@ -83,11 +83,20 @@ function params(b: BookingForMessage) {
 /** The cake with what it costs when the guest pays for it (a bigger or extra cake); a cake in the package shows no price. */
 const cakeText = (b: BookingForMessage) => b.cake_name ? `${b.cake_name}${Number(b.cake_amount) > 0 ? ` ${inr(Number(b.cake_amount))}` : ''}` : '—';
 
-/** Meta limits the whole message to 1024 characters, so long lists are cut at a clean point. */
+/** Meta refuses a message over 1024 characters; a little is kept spare. */
+const MESSAGE_LIMIT = 1000;
+const MORE = ' and more (see ticket)';
+
+/** A list cut at a clean point so the result (with "and more") is at most `max` characters. */
 const shortList = (list: string[], max: number) => {
   const text = list.join(', ');
-  return text.length <= max ? text || '—' : `${text.slice(0, text.lastIndexOf(', ', max))} and more (see ticket)`;
+  if (text.length <= max) return text || '—';
+  const cut = text.lastIndexOf(', ', Math.max(0, max - MORE.length));
+  return `${cut > 0 ? text.slice(0, cut) : text.slice(0, Math.max(0, max - MORE.length - 1)).trimEnd()}${MORE}`;
 };
+
+/** Booking notes as the confirmation shows them. */
+const notesText = (b: BookingForMessage) => String(b.notes || '').trim().slice(0, 200) || '—';
 
 /** Confirmation / reschedule with the package details (14 variables; the confirmation adds the notes as the 11th). */
 function detailedParams(b: BookingForMessage) {
@@ -102,10 +111,14 @@ function detailedParams(b: BookingForMessage) {
   ];
   const pack = `${b.package_name || 'Custom'}${b.extra_persons ? ` (+${b.extra_persons} extra person)` : ''}`;
   const includes = [...(b.package_includes || []), ...(entry ? [`Free entry: ${entry}`] : [])];
-  return [
-    name.slice(0, 40), ref, date, time, theatre, branch, pack, shortList(includes, 180), cakeText(b),
-    shortList(extras, 90), discount > 0 ? `${total} (after ${inr(discount)} discount)` : total, paid, balance, link,
-  ];
+  const head = [name.slice(0, 40), ref, date, time, theatre, branch, pack];
+  const tail = [discount > 0 ? `${total} (after ${inr(discount)} discount)` : total, paid, balance, link];
+  // Room left in the longest layout (the confirmation, which also carries the notes) once everything else is filled in.
+  const room = MESSAGE_LIMIT - fillMessage(MESSAGE_FORMATS.confirmation, [...head, '', cakeText(b), '', notesText(b), ...tail]).length;
+  // Add-ons are what the guest paid for, so they get the room first; the package inclusions (also on the ticket) take the rest.
+  const addOns = shortList(extras, Math.max(90, room - 60));
+  const inclusions = shortList(includes, Math.max(60, room - addOns.length));
+  return [...head, inclusions, cakeText(b), addOns, ...tail];
 }
 
 /** Final bill when a booking is closed: every extra added on the day, with its price, then discount, total, paid and balance. */
@@ -136,7 +149,7 @@ function templateLayouts(kind: MessageKind, b: BookingForMessage): string[][] {
     case 'confirmation': {
       // Booking notes (from the guest or the team) sit after the add-ons; the 14-variable layout is the template approved before.
       const d = detailedParams(b);
-      const notes = String(b.notes || '').trim().slice(0, 200) || '—';
+      const notes = notesText(b);
       return [[...d.slice(0, 10), notes, ...d.slice(10)], d, full];
     }
     case 'completed': return [completedParams(b)];

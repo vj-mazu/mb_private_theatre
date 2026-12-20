@@ -71,3 +71,23 @@ test('booked by and special person both appear when they differ', () => {
   }
   assert.match(composeText('confirmation', { ...booking, customer_name: 'Priya', special_person_name: 'priya ' }), /Hi Priya,/);
 });
+
+test('confirmation lists every add-on when there is room, and never goes over the WhatsApp limit', () => {
+  const includes = ['500 g pastry cake (12 flavours)', 'Fog entry – 1 pot', 'Premium room decoration', 'Private movie screening',
+    'Personalised name board', 'Neon light (Happy Birthday / Anniversary)', 'Photo props', 'LED name letters', 'Balloon arch'];
+  const addons = ['Cold Pyro Sparkle Entry', "Kid's Car entry", "Kid's Theme Cutout", 'Bubble Entry', 'Rose petal path', 'DSLR Photography'];
+  const order = { ...booking, customer_name: 'Ravi Kumar', special_person_name: 'Priya Sharma', package_name: 'BTM Special', package_includes: includes,
+    cake_name: 'Butterscotch · 500 g', notes: 'animal cartoon', items: addons.map((name) => ({ kind: 'addon', name, price: 500, qty: 1 })) };
+  const text = composeText('confirmation', order);
+  for (const a of addons) assert.ok(text.includes(a), `missing ${a}`);
+  assert.ok(text.length <= 1024, `too long: ${text.length}`);
+
+  // Worst case: very long lists and notes still fit, cut with "and more (see ticket)".
+  const huge = { ...order, notes: 'x'.repeat(300), package_includes: Array.from({ length: 30 }, (_, i) => `Long inclusion item number ${i}`),
+    items: Array.from({ length: 30 }, (_, i) => ({ kind: 'addon', name: `Add-on with a long name ${i}`, price: 100, qty: 1 })) };
+  for (const kind of ['confirmation', 'reschedule'] as const) {
+    const t = composeText(kind, huge);
+    assert.ok(t.length <= 1024, `${kind} too long: ${t.length}`);
+    assert.match(t, /and more \(see ticket\)/);
+  }
+});
