@@ -37,7 +37,7 @@ export default function StaffPage() {
 
   return (
     <>
-      <PageHeader title="Staff" subtitle="Staff can view and manage bookings for their branch. Admins can change everything."
+      <PageHeader title="Staff" subtitle="Staff manage bookings for their branch. Managers do the same for every branch. Admins can change everything."
         actions={<Button onClick={() => setDraft({ name: '', username: '', phone: '', role: 'staff', branch_id: branches[0]?.id ?? null, is_active: true, password: '' })}><Plus className="h-4 w-4" />Add staff</Button>} />
 
       <div className="card divide-y divide-line">
@@ -47,13 +47,13 @@ export default function StaffPage() {
             <div className="min-w-0">
               <p className="font-semibold">{u.name} <span className="font-normal text-navy-soft">@{u.username}</span></p>
               <p className="text-xs text-navy-soft">
-                {u.role === 'admin' ? 'All branches' : branches.find((b) => b.id === u.branch_id)?.name || 'All branches'}
+                {u.role !== 'staff' ? 'All branches' : branches.find((b) => b.id === u.branch_id)?.name || 'All branches'}
                 {u.phone && ` · ${u.phone}`}
                 {u.last_login_at && ` · last login ${new Date(u.last_login_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`}
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <Badge tone={u.role === 'admin' ? 'sky' : 'slate'}>{u.role}</Badge>
+              <Badge tone={u.role === 'admin' ? 'sky' : u.role === 'manager' ? 'amber' : 'slate'}>{u.role}</Badge>
               {!u.is_active && <Badge tone="red">Disabled</Badge>}
               <button onClick={() => setDraft({ ...u, password: '' })} className="rounded-lg p-3 sm:p-2 text-navy-soft hover:bg-cream-deep" aria-label="Edit"><Pencil className="h-4 w-4" /></button>
               <button onClick={() => remove(u)} className="rounded-lg p-3 sm:p-2 text-navy-soft hover:bg-red-50 hover:text-red-600" aria-label="Delete"><Trash2 className="h-4 w-4" /></button>
@@ -70,8 +70,8 @@ export default function StaffPage() {
             <Field label="Username"><Input value={draft.username} onChange={(e) => setDraft({ ...draft, username: e.target.value })} /></Field>
             <Field label="Phone"><Input value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} /></Field>
             <Field label="Role">
-              <Select value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value, branch_id: e.target.value === 'admin' ? null : draft.branch_id })}>
-                <option value="staff">Staff</option><option value="admin">Admin</option>
+              <Select value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value, branch_id: e.target.value === 'staff' ? draft.branch_id ?? branches[0]?.id ?? null : null })}>
+                <option value="staff">Staff (one branch)</option><option value="manager">Manager (all branches)</option><option value="admin">Admin</option>
               </Select>
             </Field>
             {draft.role === 'staff' && (

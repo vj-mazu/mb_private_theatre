@@ -29,9 +29,9 @@ export default function ExpensesPage() {
   const [preset, setPreset] = useState('This month');
   const [[from, to], setRange] = useState(ranges['This month']);
   const [branch, setBranch] = useState('');
-  const [d, setD] = useState<{ rows: Row[]; total: number; branches: { id: number; name: string }[]; me: { role?: string; branch_id?: number | null } } | null>(null);
+  const [d, setD] = useState<{ rows: Row[]; total: number; branches: { id: number; name: string }[]; me: { name?: string; role?: string; branch_id?: number | null } } | null>(null);
   const [error, setError] = useState('');
-  const [form, setForm] = useState<{ id?: number; spent_on: string; branch_id: string; name: string; amount: string } | null>(null);
+  const [form, setForm] = useState<{ id?: number; spent_on: string; branch_id: string; name: string; amount: string; added_by: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(() => {
@@ -43,8 +43,8 @@ export default function ExpensesPage() {
   const branches = d?.branches || [];
   const me = d?.me || {};
   const open = (r?: Row) => setForm(r
-    ? { id: r.id, spent_on: r.spent_on, branch_id: String(r.branch_id || ''), name: r.name, amount: String(r.amount) }
-    : { spent_on: todayIST(), branch_id: String(me.branch_id || (branches.length === 1 ? branches[0].id : '')), name: '', amount: '' });
+    ? { id: r.id, spent_on: r.spent_on, branch_id: String(r.branch_id || ''), name: r.name, amount: String(r.amount), added_by: r.created_by }
+    : { spent_on: todayIST(), branch_id: String(me.branch_id || (branches.length === 1 ? branches[0].id : '')), name: '', amount: '', added_by: me.name || '' });
 
   async function save() {
     if (!form) return;
@@ -99,16 +99,16 @@ export default function ExpensesPage() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-sm">
                 <thead className="bg-cream text-left text-xs uppercase tracking-wide text-navy-soft">
-                  <tr><th className="px-5 py-2.5">Date</th><th className="px-3 py-2.5">Branch</th><th className="px-3 py-2.5">Name</th><th className="px-3 py-2.5 text-right">Amount</th><th className="px-3 py-2.5">Added by</th><th className="w-24 px-3 py-2.5" /></tr>
+                  <tr><th className="px-5 py-2.5">Date</th><th className="px-3 py-2.5">Branch</th><th className="px-3 py-2.5">Name</th><th className="px-3 py-2.5 text-right">Amount</th><th className="hidden px-3 py-2.5 sm:table-cell">Added by</th><th className="w-24 px-3 py-2.5" /></tr>
                 </thead>
                 <tbody>
                   {d.rows.map((r) => (
                     <tr key={r.id} className="border-t border-line">
                       <td className="whitespace-nowrap px-5 py-2.5">{formatDate(r.spent_on, { day: '2-digit', month: '2-digit', year: 'numeric' })}</td>
                       <td className="px-3 py-2.5">{r.branch || '—'}</td>
-                      <td className="px-3 py-2.5 font-medium">{r.name}</td>
+                      <td className="px-3 py-2.5"><p className="font-medium">{r.name}</p>{r.created_by && <p className="text-xs text-navy-soft sm:hidden">Added by {r.created_by}</p>}</td>
                       <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{inr(r.amount)}</td>
-                      <td className="px-3 py-2.5 text-navy-soft">{r.created_by}</td>
+                      <td className="hidden px-3 py-2.5 text-navy-soft sm:table-cell">{r.created_by}</td>
                       <td className="px-3 py-2.5">
                         {r.can_change && (
                           <div className="flex justify-end gap-1">
@@ -139,6 +139,7 @@ export default function ExpensesPage() {
             </Field>
             <Field label="Name (what it was for)" required><Input value={form.name} maxLength={120} placeholder="Balloons, cake, electricity bill…" onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
             <Field label="Amount (₹)" required><Input inputMode="numeric" value={form.amount} placeholder="0" onChange={(e) => setForm({ ...form, amount: e.target.value.replace(/\D/g, '') })} /></Field>
+            <Field label="Added by" hint="Filled in automatically from the login"><Input value={form.added_by} readOnly disabled /></Field>
           </div>
         )}
       </Modal>

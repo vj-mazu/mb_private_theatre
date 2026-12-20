@@ -12,7 +12,7 @@ export class BookingError extends Error {
   constructor(message: string, public status = 400) { super(message); }
 }
 
-type Actor = { kind: 'customer' } | { kind: 'staff'; name: string; role: 'admin' | 'staff'; branch_id: number | null };
+type Actor = { kind: 'customer' } | { kind: 'staff'; name: string; role: 'admin' | 'staff' | 'manager'; branch_id: number | null };
 const actorName = (a: Actor) => (a.kind === 'customer' ? 'customer' : a.name);
 
 const PHONE_MSG = 'Enter a valid 10-digit mobile number';
@@ -257,6 +257,8 @@ export async function createBooking(raw: unknown, actor: Actor) {
       assertSlotOpen(input.booking_date, time.start, settings.booking.slot_cutoff_minutes, actor);
 
       const isStaff = actor.kind === 'staff';
+      // Team bookings need an advance of at least ₹1 (unless a full discount brought the total to ₹0).
+      if (isStaff && p.quote.total >= 1 && input.advance < 1) throw new BookingError('Enter the advance received (at least ₹1)');
       const advance = isStaff ? Math.min(input.advance, p.quote.total) : 0;
       const status = isStaff ? 'confirmed' : 'awaiting_payment';
       const holdExpires = isStaff ? null : new Date(Date.now() + settings.booking.hold_minutes * 60_000);

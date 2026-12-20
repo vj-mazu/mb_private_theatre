@@ -10,11 +10,11 @@ const schema = z.object({
   name: z.string().trim().min(2, 'Enter the name'),
   username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,30}$/, 'Username: 3–30 letters/numbers'),
   phone: z.string().trim().optional().default(''),
-  role: z.enum(['admin', 'staff']),
+  role: z.enum(['admin', 'staff', 'manager']),
   branch_id: z.coerce.number().int().nullable().optional().transform((v) => v || null),
   is_active: z.boolean().optional().default(true),
   password: z.string().optional().default(''),
-});
+}).transform((d) => ({ ...d, branch_id: d.role === 'staff' ? d.branch_id : null })); // admins and managers cover every branch
 
 export const GET = route(async () => {
   await requireStaff('admin');

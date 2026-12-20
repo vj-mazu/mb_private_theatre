@@ -10,7 +10,8 @@ export interface Session {
   id: number;
   name: string;
   username: string;
-  role: 'admin' | 'staff';
+  /** manager: staff permissions, bookings for every branch. */
+  role: 'admin' | 'staff' | 'manager';
   branch_id: number | null;
 }
 
@@ -21,13 +22,15 @@ function secret(): string {
 }
 
 export const hashPassword = (pw: string) => bcrypt.hash(pw, 10);
+export const isRole = (r: unknown): r is Session['role'] => r === 'admin' || r === 'staff' || r === 'manager';
+
 export const checkPassword = (pw: string, hash: string) => bcrypt.compare(pw, hash);
 
 export function signSession(s: Session): string {
   return jwt.sign(s, secret(), { expiresIn: '12h' });
 }
 
-type Row = { name: string; username: string; role: 'admin' | 'staff'; branch_id: number | null; valid_after: number | null };
+type Row = { name: string; username: string; role: Session['role']; branch_id: number | null; valid_after: number | null };
 const seen = new Map<number, { at: number; row: Row | null }>();
 const SESSION_RECHECK_MS = 10_000;
 
@@ -58,11 +61,11 @@ export async function getSession(): Promise<Session | null> {
     return null;
   }
   // Tokens from the previous system (no username / old role names) are not valid sessions.
-  if (!p.id || !p.username || (p.role !== 'admin' && p.role !== 'staff')) return null;
+  if (!p.id || !p.username || !isRole(p.role)) return null;
   // A deactivated or deleted account, or one whose password changed after this sign-in, is signed out at once;
   // role and branch always come from the database, so a demotion applies immediately.
   const u = await account(p.id);
-  if (!u || (u.role !== 'admin' && u.role !== 'staff')) return null;
+  if (!u || !isRole(u.role)) return null;
   if (u.valid_after && (p.iat ?? 0) < Number(u.valid_after)) return null;
-  return { id: p.id, name: u.name, username: u.username, role: u.role, branch_id: u.branch_id ?? null };
+  return { id: p.id, name: u.name, username: u.username, role: u.role, branch_id: u.role === 'staff' ? u.branch_id ?? null : null };
 }

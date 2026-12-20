@@ -64,9 +64,18 @@ function adminBookingUrl(id: number) {
   return `${base}/admin/bookings/${id}`;
 }
 
+/** "Ravi (for Priya)" when the person who booked and the person celebrated differ; otherwise the one name. */
+export function guestNames(b: { customer_name?: string | null; special_person_name?: string | null }) {
+  const booker = String(b.customer_name || '').trim();
+  const special = String(b.special_person_name || '').trim();
+  if (!booker) return special;
+  if (!special || booker.toLowerCase() === special.toLowerCase()) return booker;
+  return `${booker} (for ${special})`;
+}
+
 function params(b: BookingForMessage) {
   return [
-    b.customer_name, b.ref, formatDate(b.booking_date), b.slot_label, b.theatre_name, b.branch_name,
+    guestNames(b), b.ref, formatDate(b.booking_date), b.slot_label, b.theatre_name, b.branch_name,
     inr(b.total), inr(b.amount_paid), inr(b.total - b.amount_paid), ticketUrl(b.ref),
   ];
 }
@@ -136,7 +145,7 @@ function templateLayouts(kind: MessageKind, b: BookingForMessage): string[][] {
     case 'cancellation': return [[name, ref, date, branch, inr(b.amount_paid), inr(b.refund_amount || 0)], [name, ref, date], full];
     case 'reminder': return [[name, whenText(b.booking_date), ref, time, theatre, branch, balance, termsUrl()], [name, ref, time, theatre, branch, balance], full];
     case 'admin_alert': {
-      const guest = b.special_person_name || b.customer_name;
+      const guest = guestNames(b);
       const phone = `+${normalizePhone(b.whatsapp || b.phone)}`;
       const when = `${date} · ${time}`;
       return [

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Minus, Plus, Trash2, Check } from 'lucide-react';
 import { Button, Field, Input, Select, Textarea, api, cn, useToast } from '@/components/ui';
 import { CakeWeight } from '@/components/booking/CakeWeight';
+import { SignInAgain } from '@/components/admin/SignInAgain';
 import { DateInput } from '@/components/DateInput';
 import {
   PAYMENT_METHODS, SOURCES, addMonths, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, phoneDigits, isValidPhone, cakeCharge, chargedQty, kgLabel, computeQuote, durationLabel, formatDate, inr, isSlotExpired, shortPackagePrice, shortSlotDiscount, slotLabel, todayIST, type BookingItem,
@@ -37,6 +38,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
   const liveAt = (tid: number, s: any) => times[`${tid}:${s.id}`] || { start: s.start_time as string, end: s.end_time as string, shifted: false, short: false };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [signIn, setSignIn] = useState(false); // signed out while filling the form: sign in here, the form keeps its details
 
   const [v, setV] = useState<BookingFormValue>(initial || {
     branch_id: 0, theatre_id: 0, slot_id: 0, booking_date: todayIST(),
@@ -172,6 +174,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
     if (v.phone.trim() && !isValidPhone(v.phone)) return setError('Calling phone must be a valid 10-digit mobile number');
     if (!v.slot_id) return setError('Choose a time slot');
     if (otherOccasion && v.occasion.trim().length < 2) return setError('Type the occasion');
+    if (!bookingId && quote && quote.total >= 1 && v.advance < 1) return setError('Enter the advance received (at least ₹1)');
     if (pkg && pkgPrice === undefined) return setError(`${pkg.name} has no price for ${theatre?.name}. Choose Custom or set a price in Packages.`);
     const payload = {
       ...v,
@@ -192,7 +195,8 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
       }
       router.refresh();
     } catch (err: any) {
-      setError(err.message);
+      if (err.status === 401) { setSignIn(true); setError('You were signed out. Sign in again; the booking details are kept.'); }
+      else setError(err.message);
       setBusy(false);
     }
   }
@@ -200,6 +204,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
   if (!cat) return <div className="grid gap-4 lg:grid-cols-3"><div className="skeleton h-96 lg:col-span-2" /><div className="skeleton h-64" /></div>;
 
   return (
+    <>
     <form onSubmit={submit} className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
       <div className="space-y-5 lg:col-span-2">
         <Section n={1} title="Guest">
@@ -388,7 +393,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Discount (₹)"><Input inputMode="numeric" value={v.discount || ''} onChange={(e) => set('discount', Number(e.target.value.replace(/\D/g, '')) || 0)} /></Field>
             {!bookingId && (
-              <Field label="Advance received (₹)"><Input inputMode="numeric" value={v.advance || ''} onChange={(e) => set('advance', Number(e.target.value.replace(/\D/g, '')) || 0)} /></Field>
+              <Field label="Advance received (₹)" required><Input inputMode="numeric" required placeholder="At least ₹1" value={v.advance || ''} onChange={(e) => set('advance', Number(e.target.value.replace(/\D/g, '')) || 0)} /></Field>
             )}
             {!bookingId && (
               <Field label="Payment type">
@@ -434,6 +439,8 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
         {!bookingId && <p className="mt-2 text-center text-xs text-navy-faint">Confirmation is sent on WhatsApp automatically</p>}
       </aside>
     </form>
+    <SignInAgain open={signIn} onDone={() => { setSignIn(false); setError(''); toast('Signed in. Press the button again to save.'); }} onClose={() => setSignIn(false)} />
+    </>
   );
 }
 

@@ -64,3 +64,10 @@ test('payment screenshot message is titled "PAYMENT TO VERIFY"; cancellation giv
   assert.doesNotMatch(c, /reply to this message/);
   assert.match(c, /call or WhatsApp us on \+91 99029 23656/);
 });
+
+test('booked by and special person both appear when they differ', () => {
+  for (const kind of ['confirmation', 'reminder', 'completed', 'admin_alert'] as const) {
+    assert.match(composeText(kind, { ...booking, customer_name: 'Ravi', special_person_name: 'Priya' }), /Ravi \(for Priya\)/, kind);
+  }
+  assert.match(composeText('confirmation', { ...booking, customer_name: 'Priya', special_person_name: 'priya ' }), /Hi Priya,/);
+});

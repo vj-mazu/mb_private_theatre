@@ -39,7 +39,7 @@ let fx: { branch: number; theatre: number; first: number; second: number; other:
 
 const form = (over: Record<string, unknown> = {}) => ({
   branch_id: fx.branch, theatre_id: fx.theatre, slot_id: fx.first, booking_date: DATE, customer_name: 'Test Guest',
-  phone: '9876543210', package_id: fx.pkg, guests: fx.guests, ...over,
+  phone: '9876543210', package_id: fx.pkg, guests: fx.guests, advance: 1, ...over, // team bookings need an advance; the website ignores it
 });
 
 before(async () => {
@@ -420,4 +420,10 @@ test('bookings open only 6 months ahead (admin can change it); an unreal date is
   await db.q('UPDATE bookings SET booking_date=$2 WHERE id=$1', [kept.id, far]);
   await m.updateBooking(kept.id, form({ slot_id: fx.other, booking_date: far }), STAFF);
   await assert.rejects(m.updateBooking(kept.id, form({ slot_id: fx.other, booking_date: addDays(far, 1) }), STAFF), /next 6 months/);
+});
+
+test('team bookings need an advance of at least ₹1; website bookings do not', { skip }, async () => {
+  await assert.rejects(m.createBooking(form({ slot_id: fx.other, booking_date: addDays(DATE, 30), advance: 0 }), STAFF), /advance/);
+  const b = await m.createBooking(form({ slot_id: fx.other, booking_date: addDays(DATE, 30), advance: 0 }), CUSTOMER);
+  assert.ok(b.id);
 });

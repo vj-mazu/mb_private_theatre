@@ -18,7 +18,7 @@ export default function Dashboard() {
     { label: 'Payments to verify', value: c?.to_verify, icon: ShieldCheck, href: '/admin/bookings?status=payment_review', alert: c?.to_verify > 0 },
     { label: 'Upcoming confirmed', value: c?.upcoming, icon: Clock, href: '/admin/bookings?when=upcoming' },
     { label: 'Pending balance', value: c ? inr(c.pending_balance) : undefined, icon: Wallet, href: '/admin/bookings?status=confirmed' },
-  ].filter((card) => !(data?.role === 'staff' && card.label === 'Pending balance'));
+  ].filter((card) => !(data?.role !== 'admin' && card.label === 'Pending balance'));
   const max = Math.max(1, ...(data?.daily || []).map((d: any) => d.revenue));
 
   return (
@@ -83,7 +83,7 @@ export default function Dashboard() {
       )}
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-5">
-        <section className={`card p-5 ${data?.role === 'staff' ? 'lg:col-span-5' : 'lg:col-span-3'}`}>
+        <section className={`card p-5 ${data?.role !== 'admin' ? 'lg:col-span-5' : 'lg:col-span-3'}`}>
           <h2 className="font-sans text-sm font-bold">Today&apos;s schedule</h2>
           <div className="mt-4 space-y-2">
             {!data && [0, 1, 2].map((i) => <div key={i} className="skeleton h-14" />)}
@@ -104,7 +104,7 @@ export default function Dashboard() {
           </div>
         </section>
 
-        {data?.role !== 'staff' && (
+        {data?.role === 'admin' && (
         <section className="card p-5 lg:col-span-2">
           <div className="flex items-baseline justify-between">
             <h2 className="font-sans text-sm font-bold">This month</h2>

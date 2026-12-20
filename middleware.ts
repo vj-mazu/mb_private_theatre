@@ -19,7 +19,7 @@ async function verify(token: string): Promise<{ role: string } | null> {
     const valid = await crypto.subtle.verify('HMAC', key, b64url(parts[2]), new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
     if (!valid) return null;
     const payload = JSON.parse(new TextDecoder().decode(b64url(parts[1])));
-    const current = payload?.exp && Date.now() < payload.exp * 1000 && payload.username && ['admin', 'staff'].includes(payload.role);
+    const current = payload?.exp && Date.now() < payload.exp * 1000 && payload.username && ['admin', 'staff', 'manager'].includes(payload.role);
     return current ? payload : null;
   } catch {
     return null;

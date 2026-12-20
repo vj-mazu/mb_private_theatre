@@ -221,6 +221,6 @@ export async function api<T = any>(url: string, init?: RequestInit & { json?: un
     body: json !== undefined ? JSON.stringify(json) : rest.body,
   });
   const body = await res.json().catch(() => ({ ok: false, error: 'Unexpected server response' }));
-  if (!body.ok) throw new Error(body.error || 'Request failed');
+  if (!body.ok) throw Object.assign(new Error(body.error || 'Request failed'), { status: res.status });
   return body.data as T;
 }

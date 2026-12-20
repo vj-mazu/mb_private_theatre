@@ -33,7 +33,7 @@ export async function listExpenses(s: Session, from: string, to: string, branch?
   const branches = await q<{ id: number; name: string }>('SELECT id, name FROM branches WHERE is_active ORDER BY sort_order, id');
   return {
     rows: list, total: list.reduce((a, r) => a + r.amount, 0), branches,
-    me: { role: s.role, branch_id: s.role !== 'admin' ? s.branch_id : null },
+    me: { name: s.name, role: s.role, branch_id: s.role !== 'admin' ? s.branch_id : null },
   };
 }
 
