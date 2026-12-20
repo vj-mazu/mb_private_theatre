@@ -24,6 +24,9 @@ function secret(): string {
 export const hashPassword = (pw: string) => bcrypt.hash(pw, 10);
 export const isRole = (r: unknown): r is Session['role'] => r === 'admin' || r === 'staff' || r === 'manager';
 
+/** Revenue (the Revenue page and Excel totals): admins and managers. */
+export const canSeeRevenue = (role: string) => role === 'admin' || role === 'manager';
+
 export const checkPassword = (pw: string, hash: string) => bcrypt.compare(pw, hash);
 
 export function signSession(s: Session): string {

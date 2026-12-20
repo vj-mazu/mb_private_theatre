@@ -11,7 +11,7 @@ import {
 import { cn } from '@/components/ui';
 import { Logo } from '@/components/site/Logo';
 
-type NavItem = { href: string; label: string; icon: any; admin: boolean; exact?: boolean; badge?: 'verify' | 'enquiries' };
+type NavItem = { href: string; label: string; icon: any; admin: boolean; manager?: boolean; exact?: boolean; badge?: 'verify' | 'enquiries' };
 const GROUPS: { title: string; items: NavItem[] }[] = [
   { title: 'Daily', items: [
     { href: '/admin', label: 'Dashboard', icon: LayoutDashboard, admin: false, exact: true },
@@ -22,7 +22,7 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
   ] },
   { title: 'Business', items: [
     { href: '/admin/expenses', label: 'Expenses', icon: Receipt, admin: false },
-    { href: '/admin/revenue', label: 'Revenue', icon: IndianRupee, admin: true },
+    { href: '/admin/revenue', label: 'Revenue', icon: IndianRupee, admin: true, manager: true },
     { href: '/admin/staff-report', label: 'Staff report', icon: UserCheck, admin: true },
     { href: '/admin/coupons', label: 'Coupons', icon: TicketPercent, admin: true },
     { href: '/admin/promotions', label: 'Promotions & ads', icon: Megaphone, admin: true },
@@ -55,7 +55,7 @@ export function AdminShell({ user, children }: { user: { name: string; role: str
     return () => { alive = false; clearInterval(t); };
   }, [pathname]);
 
-  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((n) => !n.admin || user.role === 'admin') })).filter((g) => g.items.length);
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((n) => !n.admin || user.role === 'admin' || (n.manager && user.role === 'manager')) })).filter((g) => g.items.length);
   const items = groups.flatMap((g) => g.items);
   const isActive = (href: string, exact?: boolean) =>
     exact ? pathname === href : pathname === href || (pathname.startsWith(href + '/') && !items.some((i) => i.href !== href && pathname.startsWith(i.href) && i.href.length > href.length));

@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import { exportBookings, parseFilters } from '@/lib/server/booking-list';
 import { route, requireStaff } from '@/lib/server/api';
+import { canSeeRevenue } from '@/lib/server/auth';
 import { STATUS_META, SOURCES, chargedQty, todayIST } from '@/lib/booking-rules';
 
 export const dynamic = 'force-dynamic';
@@ -85,7 +86,7 @@ export const GET = route(async (req: Request) => {
 
   // Totals row
   // Staff do not see revenue totals; the balance of each booking stays.
-  if (rows.length && s.role === 'admin') {
+  if (rows.length && canSeeRevenue(s.role)) {
     const last = ws.rowCount;
     const total = ws.addRow({ ref: 'TOTAL', items: `${rows.length} bookings` });
     for (const key of ['discount', 'total', 'paid', 'balance']) {

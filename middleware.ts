@@ -3,6 +3,9 @@ import { NextResponse, type NextRequest } from 'next/server';
 // Admin-only pages; staff are sent to the bookings list.
 const ADMIN_ONLY = ['/admin/catalog', '/admin/gallery', '/admin/coupons', '/admin/staff', '/admin/settings', '/admin/whatsapp', '/admin/revenue', '/admin/enquiries', '/admin/website', '/admin/promotions', '/admin/blocks'];
 
+// Admin-only pages a manager may also open.
+const MANAGER_ALSO = ['/admin/revenue'];
+
 function b64url(value: string): ArrayBuffer {
   const s = value.replace(/-/g, '+').replace(/_/g, '/');
   const bin = atob(s.padEnd(s.length + ((4 - (s.length % 4)) % 4), '='));
@@ -41,7 +44,8 @@ export async function middleware(req: NextRequest) {
     if (token) res.cookies.delete('mb_admin_token');
     return res;
   }
-  if (session.role !== 'admin' && ADMIN_ONLY.some((p) => pathname.startsWith(p))) {
+  const allowed = session.role === 'admin' || (session.role === 'manager' && MANAGER_ALSO.some((p) => pathname.startsWith(p)));
+  if (!allowed && ADMIN_ONLY.some((p) => pathname.startsWith(p))) {
     return NextResponse.redirect(new URL('/admin/bookings', req.url));
   }
   return NextResponse.next();

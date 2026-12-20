@@ -37,7 +37,7 @@ export default function StaffPage() {
 
   return (
     <>
-      <PageHeader title="Staff" subtitle="Staff manage bookings for their branch. Managers do the same for every branch. Admins can change everything."
+      <PageHeader title="Staff" subtitle="Staff manage bookings for their branch. Managers do the same for every branch and can see Revenue. Admins can change everything."
         actions={<Button onClick={() => setDraft({ name: '', username: '', phone: '', role: 'staff', branch_id: branches[0]?.id ?? null, is_active: true, password: '' })}><Plus className="h-4 w-4" />Add staff</Button>} />
 
       <div className="card divide-y divide-line">
