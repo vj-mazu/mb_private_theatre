@@ -4,9 +4,9 @@ import type { PoolClient } from 'pg';
 import { q, one, tx, audit } from './db';
 import { getSettings } from './catalog';
 import { invalidateContent } from './cache';
-import { reserveTime } from './occupancy';
+import { reserveTime, reserveCustomTime } from './occupancy';
 import { sendConfirmation, sendWhatsApp, teamNumber } from './whatsapp';
-import { MAX_EXTRA_HOURS, shortPackagePrice, shortSlotDiscount, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, isValidPhone, cakeCharge, kgLabel, normalizeKg, CAKE_MAX_KG, CAKE_MIN_KG, computeQuote, couponDiscount, isSlotExpired, slotLabel, todayIST, type BookingItem, addMonths, isRealDate } from '../booking-rules';
+import { MAX_EXTRA_HOURS, customExtraHours, shortPackagePrice, shortSlotDiscount, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, isValidPhone, cakeCharge, kgLabel, normalizeKg, CAKE_MAX_KG, CAKE_MIN_KG, computeQuote, couponDiscount, isSlotExpired, slotLabel, todayIST, type BookingItem, addMonths, isRealDate } from '../booking-rules';
 
 export class BookingError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -29,7 +29,9 @@ const optionalPhone = z.string().optional().default('').transform(strictPhone).r
 const bookingInput = z.object({
   branch_id: z.coerce.number().int().positive(),
   theatre_id: z.coerce.number().int().positive(),
-  slot_id: z.coerce.number().int().positive(),
+  slot_id: z.coerce.number().int().min(0).optional().default(0), // 0 only with a custom time (the server picks the usual slot it is filed under)
+  custom_start: z.string().trim().regex(/^\d{1,2}:\d{2}$/, 'Choose the start time').optional().or(z.literal('')).default(''), // team only: "HH:MM"
+  custom_end: z.string().trim().regex(/^\d{1,2}:\d{2}$/, 'Choose the end time').optional().or(z.literal('')).default(''),
   booking_date: z.string().refine(isRealDate, 'Choose a valid date'),
   customer_name: z.string().trim().min(2, 'Enter the name').max(80),
   phone,
@@ -55,6 +57,21 @@ const bookingInput = z.object({
   notes: z.string().trim().max(1000).optional().default(''),
 });
 type BookingInput = z.infer<typeof bookingInput>;
+
+type Reserved = { start: string; end: string; startMin: number; short: boolean };
+const pad = (t: string) => { const [h, m] = String(t || '').split(':'); return h === undefined || m === undefined ? '' : `${h.padStart(2, '0')}:${m}`; };
+/** The booking asks for its own start/end instead of a usual slot. Both or neither must be given. */
+function customOf(input: BookingInput, actor: Actor) {
+  const start = pad(input.custom_start), end = pad(input.custom_end);
+  if (!start && !end) {
+    if (!input.slot_id) throw new BookingError('Choose a time slot');
+    return null;
+  }
+  if (actor.kind !== 'staff') throw new BookingError('Custom times can only be booked by the team', 403);
+  if (!start || !end) throw new BookingError('Choose both the start and the end time');
+  if (input.extra_hours > 0) throw new BookingError('Extra hours are not used with a custom time: set the end time instead');
+  return { start, end };
+}
 
 /** Ticket numbers count up per branch: MBEC-01, MBEC-02 ... The branch is locked while the number is taken, so two bookings never share one. */
 async function nextRef(branchSlug: string, c: PoolClient) {
@@ -242,19 +259,32 @@ function uniqueViolation(err: any) {
 }
 
 export async function createBooking(raw: unknown, actor: Actor) {
-  const input = bookingInput.parse(raw);
+  const parsed = bookingInput.parse(raw);
+  const custom = customOf(parsed, actor);
   const settings = await getSettings();
-  assertWithinWindow(input.booking_date, settings.booking.max_months_ahead);
+  assertWithinWindow(parsed.booking_date, settings.booking.max_months_ahead);
 
   try {
     const booking = await tx(async (c) => {
       await releaseExpiredHolds(c);
+      // A custom time is checked first: it also tells which usual slot the booking is filed under.
+      let input = parsed;
+      let time: Reserved;
+      if (custom) {
+        const r = await reserveCustomTime(c, parsed.theatre_id, parsed.booking_date, custom.start, custom.end);
+        if (!r.ok) throw new BookingError(r.error, 409);
+        input = { ...parsed, slot_id: r.slotId, extra_hours: customExtraHours(custom.start, custom.end) }; // hours beyond 2 are billed, the stored time stays as picked
+        time = r;
+      }
       let p = await priceBooking(input, actor, c);
-      const time = await reserveTime(c, input.theatre_id, input.booking_date, input.slot_id, input.extra_hours);
-      if (!time.ok) throw new BookingError(time.error, 409);
-      const shortDiscount = shortSlotDiscount(p.theatre, time.start, time.end, time.short);
+      if (!custom) {
+        const r = await reserveTime(c, input.theatre_id, input.booking_date, input.slot_id, input.extra_hours);
+        if (!r.ok) throw new BookingError(r.error, 409);
+        time = r;
+      }
+      const shortDiscount = shortSlotDiscount(p.theatre, time!.start, time!.end, time!.short);
       if (shortDiscount) p = await priceBooking(input, actor, c, shortDiscount);
-      assertSlotOpen(input.booking_date, time.start, settings.booking.slot_cutoff_minutes, actor);
+      assertSlotOpen(input.booking_date, time!.start, settings.booking.slot_cutoff_minutes, actor);
 
       const isStaff = actor.kind === 'staff';
       // Team bookings need an advance of at least ₹1 (unless a full discount brought the total to ₹0).
@@ -272,15 +302,15 @@ export async function createBooking(raw: unknown, actor: Actor) {
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32)
            ON CONFLICT (ref) DO NOTHING RETURNING *`,
           [await nextRef(p.theatre.branch_slug, c), input.branch_id, input.theatre_id, input.slot_id, input.booking_date,
-            slotLabel(time.start, time.end, input.extra_hours), input.customer_name, input.phone, input.whatsapp || input.phone, input.email,
+            slotLabel(time!.start, time!.end, custom ? 0 : input.extra_hours), input.customer_name, input.phone, input.whatsapp || input.phone, input.email,
             input.special_person_name, input.occasion, input.package_id, p.packageName, p.quote.base, input.guests, p.quote.extraPersons,
             p.quote.extraPersonAmount, p.cake?.label || '', p.quote.cakeAmount, JSON.stringify(p.items), p.quote.itemsAmount,
             p.couponCode, p.quote.discount, p.quote.total, advance, status, isStaff ? input.source : 'website', holdExpires,
             input.notes, actorName(actor), p.cake?.id ?? null], c);
       }
       if (!row) throw new BookingError('Could not generate a booking reference, please retry', 500);
-      await q('UPDATE bookings SET cake_kg=$2, package_includes=$3, extra_hours=$4, extra_hour_amount=$5, slot_start=$6, slot_end=$7, short_slot=$8, short_discount=$9, age_number=$10 WHERE id=$1',
-        [row.id, normalizeKg(input.cake_kg), JSON.stringify(p.packageIncludes), p.quote.extraHours, p.quote.extraHourAmount, time.start, time.end, time.short, shortDiscount, input.age_number], c);
+      await q('UPDATE bookings SET cake_kg=$2, package_includes=$3, extra_hours=$4, extra_hour_amount=$5, slot_start=$6, slot_end=$7, short_slot=$8, short_discount=$9, age_number=$10, custom_time=$11 WHERE id=$1',
+        [row.id, normalizeKg(input.cake_kg), JSON.stringify(p.packageIncludes), p.quote.extraHours, p.quote.extraHourAmount, time!.start, time!.end, time!.short, shortDiscount, input.age_number, !!custom], c);
 
       if (advance > 0) {
         await q('INSERT INTO payments (booking_id, amount, method, note, recorded_by) VALUES ($1,$2,$3,$4,$5)',
@@ -309,7 +339,8 @@ export async function createBooking(raw: unknown, actor: Actor) {
 
 /** Staff edit: re-prices the booking from the submitted form (date/slot changes = reschedule). */
 export async function updateBooking(id: number, raw: unknown, actor: Extract<Actor, { kind: 'staff' }>) {
-  const input = bookingInput.parse(raw);
+  const parsed = bookingInput.parse(raw);
+  const custom = customOf(parsed, actor);
   const months = (await getSettings()).booking.max_months_ahead;
   try {
     return await tx(async (c) => {
@@ -319,16 +350,27 @@ export async function updateBooking(id: number, raw: unknown, actor: Extract<Act
       if (before.status === 'completed') throw new BookingError('Completed bookings cannot be edited');
       if (before.status === 'cancelled') throw new BookingError('Cancelled bookings cannot be edited');
       // The form's discount is the full discount; a coupon is only applied again when a new code is entered.
+      let input = parsed;
       const couponChanged = Boolean(input.coupon_code) && input.coupon_code !== before.coupon_code;
       const couponRemoved = Boolean(before.coupon_code) && !input.coupon_code;
+      // Same date, room and time (the same custom start/end, or the same slot and extra hours): the booking keeps its time.
       const sameTime = before.booking_date === input.booking_date && before.theatre_id === input.theatre_id
-        && before.slot_id === input.slot_id && Number(before.extra_hours) === input.extra_hours;
+        && (custom
+          ? before.custom_time && pad(before.slot_start) === custom.start && pad(before.slot_end) === custom.end
+          : !before.custom_time && before.slot_id === input.slot_id && Number(before.extra_hours) === input.extra_hours);
       if (before.booking_date !== input.booking_date) assertWithinWindow(input.booking_date, months);
-      let time: { start: string; end: string; short: boolean };
+      let time: Reserved;
       if (sameTime) {
-        // Unchanged time: keep what the guest was given (a moved or short slot stays as booked).
-        const s = await one<any>('SELECT start_time, end_time FROM slots WHERE id=$1', [input.slot_id], c);
-        time = { start: before.slot_start || s?.start_time, end: before.slot_end || s?.end_time, short: !!before.short_slot };
+        // Unchanged time: keep what the guest was given (a moved, short or custom slot stays as booked).
+        const s = await one<any>('SELECT start_time, end_time FROM slots WHERE id=$1', [before.slot_id], c);
+        time = { start: before.slot_start || s?.start_time, end: before.slot_end || s?.end_time, short: !!before.short_slot, startMin: 0 };
+        if (custom) input = { ...input, slot_id: before.slot_id, extra_hours: customExtraHours(custom.start, custom.end) };
+      } else if (custom) {
+        // Reschedule to a custom time: it must be free of other bookings and blocks (this booking itself is left out).
+        const r = await reserveCustomTime(c, input.theatre_id, input.booking_date, custom.start, custom.end, id);
+        if (!r.ok) throw new BookingError(r.error, 409);
+        input = { ...input, slot_id: r.slotId, extra_hours: customExtraHours(custom.start, custom.end) };
+        time = r;
       } else {
         // Reschedule / extension safety: the new time must be free of other bookings and blocks.
         const r = await reserveTime(c, input.theatre_id, input.booking_date, input.slot_id, input.extra_hours, id);
@@ -346,20 +388,20 @@ export async function updateBooking(id: number, raw: unknown, actor: Extract<Act
       const couponCode = couponChanged ? p.couponCode : couponRemoved ? '' : before.coupon_code;
 
       const rescheduled = before.booking_date !== input.booking_date || before.slot_id !== input.slot_id || before.theatre_id !== input.theatre_id
-        || before.extra_hours !== input.extra_hours;
+        || before.extra_hours !== input.extra_hours || !sameTime;
       const row = await one<any>(
         `UPDATE bookings SET branch_id=$2, theatre_id=$3, slot_id=$4, booking_date=$5, slot_label=$6, customer_name=$7, phone=$8,
            whatsapp=$9, email=$10, special_person_name=$11, occasion=$12, package_id=$13, package_name=$14, base_amount=$15, guests=$16,
            extra_persons=$17, extra_person_amount=$18, cake_name=$19, cake_amount=$20, items=$21, items_amount=$22,
            coupon_code=$23, discount=$24, total=$25, source=$26, notes=$27, cake_id=$28, updated_at=now()
          WHERE id=$1 RETURNING *`,
-        [id, input.branch_id, input.theatre_id, input.slot_id, input.booking_date, slotLabel(time.start, time.end, input.extra_hours),
+        [id, input.branch_id, input.theatre_id, input.slot_id, input.booking_date, slotLabel(time.start, time.end, custom ? 0 : input.extra_hours),
           input.customer_name, input.phone, input.whatsapp || input.phone, input.email, input.special_person_name, input.occasion,
           input.package_id, p.packageName, p.quote.base, input.guests, p.quote.extraPersons, p.quote.extraPersonAmount,
           p.cake?.label || '', p.quote.cakeAmount, JSON.stringify(p.items), p.quote.itemsAmount,
           couponCode, discount, total, input.source, input.notes, p.cake?.id ?? null], c);
-      await q('UPDATE bookings SET cake_kg=$2, package_includes=$3, extra_hours=$4, extra_hour_amount=$5, slot_start=$6, slot_end=$7, short_slot=$8, short_discount=$9, age_number=$10 WHERE id=$1',
-        [id, normalizeKg(input.cake_kg), JSON.stringify(p.packageIncludes), p.quote.extraHours, p.quote.extraHourAmount, time.start, time.end, time.short, shortDiscount, input.age_number], c);
+      await q('UPDATE bookings SET cake_kg=$2, package_includes=$3, extra_hours=$4, extra_hour_amount=$5, slot_start=$6, slot_end=$7, short_slot=$8, short_discount=$9, age_number=$10, custom_time=$11 WHERE id=$1',
+        [id, normalizeKg(input.cake_kg), JSON.stringify(p.packageIncludes), p.quote.extraHours, p.quote.extraHourAmount, time.start, time.end, time.short, shortDiscount, input.age_number, !!custom], c);
       if (couponChanged && couponCode) {
         const inc = await one('UPDATE coupons SET used_count = used_count + 1 WHERE code=$1 AND (usage_limit IS NULL OR used_count < usage_limit) RETURNING code', [couponCode], c);
         if (!inc) throw new BookingError('This coupon has reached its usage limit', 409);
@@ -388,7 +430,7 @@ export async function updateBooking(id: number, raw: unknown, actor: Extract<Act
 
 export async function getBooking(where: { id?: number; ref?: string }) {
   const row = await one<any>(
-    `SELECT bk.*, t.name AS theatre_name, t.image_url AS theatre_image, br.name AS branch_name, br.address AS branch_address,
+    `SELECT bk.*, t.name AS theatre_name, t.image_url AS theatre_image, br.name AS branch_name, COALESCE(NULLIF(br.message_name,''), br.name) AS branch_message_name, br.address AS branch_address,
             br.map_url, br.phone AS branch_phone, br.visit_notes AS branch_notes,
             (SELECT method FROM payments WHERE booking_id = bk.id ORDER BY created_at DESC LIMIT 1) AS payment_method
      FROM bookings bk JOIN theatres t ON t.id=bk.theatre_id JOIN branches br ON br.id=bk.branch_id
@@ -408,10 +450,11 @@ export function bookingToInput(b: any): BookingInput {
   const items: BookingItem[] = b.items || [];
   return {
     branch_id: b.branch_id, theatre_id: b.theatre_id, slot_id: b.slot_id, booking_date: b.booking_date,
+    custom_start: b.custom_time ? b.slot_start : '', custom_end: b.custom_time ? b.slot_end : '',
     customer_name: b.customer_name, phone: b.phone, whatsapp: b.whatsapp, email: b.email,
     special_person_name: b.special_person_name, occasion: b.occasion, age_number: b.age_number || '', package_id: b.package_id, guests: b.guests,
     cake_id: b.cake_id, cake_kg: Number(b.cake_kg) || 0.5, coupon_code: b.coupon_code, discount: b.discount, source: b.source, notes: b.notes,
-    advance: 0, payment_method: 'upi', extra_hours: Number(b.extra_hours) || 0,
+    advance: 0, payment_method: 'upi', extra_hours: b.custom_time ? 0 : Number(b.extra_hours) || 0, // a custom time's billed hours come from its start/end
     entry_addon_id: items.find((i) => i.entry)?.addon_id ?? null,
     addons: items.filter((i) => i.kind === 'addon' && i.addon_id && !i.entry).map((i) => ({ addon_id: i.addon_id!, qty: i.option ?? i.qty })),
     custom_items: items.filter((i) => i.kind === 'custom').map((i) => ({ name: i.name, price: i.price, qty: i.qty })),

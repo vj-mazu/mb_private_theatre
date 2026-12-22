@@ -91,3 +91,27 @@ test('confirmation lists every add-on when there is room, and never goes over th
     assert.match(t, /and more \(see ticket\)/);
   }
 });
+
+test('the birthday / anniversary number is in the confirmation, reschedule and final bill; blank shows a dash', () => {
+  for (const kind of ['confirmation', 'reschedule', 'completed'] as const) {
+    assert.match(composeText(kind, { ...booking, age_number: '25' }), /\nAge \/ Anniversary: 25\n/, kind);
+    assert.match(composeText(kind, { ...booking, age_number: '' }), /\nAge \/ Anniversary: —\n/, kind);
+    assert.match(composeText(kind, booking), /\nAge \/ Anniversary: —\n/, kind);
+  }
+  // It sits with the package details, before the payment summary.
+  const t = composeText('confirmation', { ...booking, age_number: '25', notes: 'cake text' });
+  assert.ok(t.indexOf('Notes: cake text') < t.indexOf('Age / Anniversary: 25') && t.indexOf('Age / Anniversary: 25') < t.indexOf('Payment Summary'));
+});
+
+test('the Branch line shows the branch message name (Hosa Road, Electronic City), or the branch name when none is set', () => {
+  for (const kind of ['confirmation', 'reschedule', 'completed', 'reminder', 'received'] as const) {
+    assert.match(composeText(kind, { ...booking, branch_message_name: 'Hosa Road, Electronic City' }), /Branch: Hosa Road, Electronic City\n/, kind);
+    assert.match(composeText(kind, booking), /Branch: Electronic City\n/, kind);
+  }
+});
+
+test('with the number and the longer branch name the confirmation still fits one message (1024 characters)', () => {
+  const big = { ...booking, age_number: '25', branch_message_name: '9th Main Road, BTM 1st Stage', notes: 'x'.repeat(300), package_includes: Array.from({ length: 30 }, (_, i) => `Long inclusion item number ${i}`),
+    items: Array.from({ length: 30 }, (_, i) => ({ kind: 'addon' as const, name: `Add-on with a long name ${i}`, price: 100, qty: 1 })) };
+  for (const kind of ['confirmation', 'reschedule', 'completed'] as const) assert.ok(composeText(kind, big).length <= 1024, `${kind}: ${composeText(kind, big).length}`);
+});

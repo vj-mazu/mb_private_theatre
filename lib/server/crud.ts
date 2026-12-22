@@ -11,7 +11,7 @@ const common = { sort_order: 'int', is_active: 'bool' } as const;
 
 const ENTITIES: Record<string, Entity> = {
   branches: { table: 'branches', order: 'sort_order, id', required: ['name', 'slug'],
-    cols: { name: 'text', slug: 'text', address: 'text', phone: 'text', map_url: 'url', image_url: 'url', story_text: 'text', story_image: 'url', visit_notes: 'json', ...common } },
+    cols: { name: 'text', slug: 'text', message_name: 'text', address: 'text', phone: 'text', map_url: 'url', image_url: 'url', story_text: 'text', story_image: 'url', visit_notes: 'json', ...common } },
   theatres: { table: 'theatres', order: 'branch_id, sort_order, id', required: ['name', 'branch_id'],
     cols: { branch_id: 'int', name: 'text', description: 'text', base_capacity: 'int', max_capacity: 'int', custom_guests: 'int?', base_price: 'int',
       extra_person_price: 'int', extra_hour_price: 'int', short_slot_discount: 'int', short_slot_discount_90: 'int', image_url: 'url', images: 'json', video_url: 'url', ...common } },

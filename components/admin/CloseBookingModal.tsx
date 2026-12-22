@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { Button, Field, Input, Modal, Select, Textarea, api, cn, useToast } from '@/components/ui';
 import { STAFF_MAX_GUESTS, Stepper, TierSelect } from './BookingForm';
-import { PAYMENT_METHODS, addonForBranch, forBranch, addonItem, cakeCharge, computeQuote, includedGuests, packageBase, inr, kgLabel, priceTiers, shortPackagePrice, shortSlotDiscount } from '@/lib/booking-rules';
+import { PAYMENT_METHODS, addonForBranch, forBranch, addonItem, cakeCharge, computeQuote, includedGuests, packageBase, inr, kgLabel, priceTiers, shortPackagePrice, shortSlotDiscount, customExtraHours } from '@/lib/booking-rules';
 
 type Custom = { name: string; price: number | ''; qty: number };
 
@@ -29,12 +29,14 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // A custom time bills the hours beyond 2 itself (the server works them out from its start/end); other bookings use their extra hours.
+  const billedHours = booking.custom_time ? customExtraHours(booking.slot_start, booking.slot_end) : input.extra_hours || 0;
   useEffect(() => {
     if (!open) return;
     api('/api/catalog?all=1').then(setCat).catch(() => {});
     setPackageId(input.package_id ?? null);
     setGuests(input.guests);
-    setExtraHours(input.extra_hours || 0);
+    setExtraHours(billedHours);
     api(`/api/availability?branch=${booking.branch_id}&date=${booking.booking_date}&exclude=${booking.id}`)
       .then((d) => setMaxExtra(d.extraMax?.[`${booking.theatre_id}:${booking.slot_id}`] ?? 0)).catch(() => setMaxExtra(input.extra_hours || 0));
     setSelected(input.addons);
@@ -45,7 +47,7 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
 
   const theatre = cat?.theatres.find((t: any) => t.id === booking.theatre_id);
   // A short-slot booking keeps the package discount it was given (unless the extra hours change, which re-checks the slot).
-  const sameTime = extraHours === (input.extra_hours || 0);
+  const sameTime = extraHours === billedHours;
   const slotOff = !sameTime || !theatre ? 0
     : booking.short_discount != null ? Number(booking.short_discount)
       : shortSlotDiscount(theatre, booking.slot_start, booking.slot_end, !!booking.short_slot);
@@ -129,7 +131,7 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
           <Stepper editable min={1} value={guests} onChange={(v) => setGuests(Math.max(1, v))} max={STAFF_MAX_GUESTS} />
         </div>
       )}
-      {theatre && (
+      {theatre && !booking.custom_time && (
         <div className="mt-2 flex items-center justify-between rounded-xl bg-cream px-3 py-2">
           <span className="text-sm">Extra hours <span className="text-xs text-navy-soft">({inr(theatre.extra_hour_price)}/hr · {maxExtra > 0 ? `up to ${maxExtra} free after this slot` : 'next slot is booked'})</span></span>
           <Stepper value={extraHours} onChange={setExtraHours} max={Math.max(maxExtra, input.extra_hours || 0)} />

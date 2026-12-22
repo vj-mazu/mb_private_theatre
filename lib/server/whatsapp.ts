@@ -13,8 +13,9 @@ import { ticketPath } from './ticket-key';
  *   WHATSAPP_API_VERSION      optional, default v21.0
  *   WHATSAPP_TEMPLATE_LANG    optional, default en
  *   WHATSAPP_TEMPLATE_<KIND>  optional approved template name per kind
- *                             (CONFIRMATION, RECEIVED, RESCHEDULE, CANCELLATION, REMINDER, COMPLETED, ADMIN_ALERT, ENQUIRY_ALERT).
+ *                             (CONFIRMATION, RECEIVED, RESCHEDULE, CANCELLATION, REMINDER, COMPLETED, ADMIN_ALERT, ENQUIRY_ALERT, DAILY_REPORT, TOMORROW_LIST).
  *                             The variables each template takes are listed in docs/WHATSAPP_TEMPLATES.md.
+ *   WHATSAPP_REPORT_NUMBER    the number that gets the 3 AM daily report and the 10 PM list of tomorrow's bookings (lib/server/reports.ts)
  *   WHATSAPP_ADMIN_NUMBER     optional fallback for team alerts. Each branch's alerts (payment to verify, copies of the
  *                             confirmation and final bill, enquiries) go to that branch's phone number shown on the website.
  *
@@ -22,7 +23,10 @@ import { ticketPath } from './ticket-key';
  * inside the 24-hour customer service window, so templates are recommended.
  */
 
-export type MessageKind = 'confirmation' | 'received' | 'reschedule' | 'cancellation' | 'reminder' | 'completed' | 'custom' | 'admin_alert' | 'enquiry_alert';
+export type MessageKind = 'confirmation' | 'received' | 'reschedule' | 'cancellation' | 'reminder' | 'completed' | 'custom' | 'admin_alert' | 'enquiry_alert' | 'daily_report' | 'tomorrow_list';
+
+/** Team reports: sent with their own ready-made variables (not a booking) to the report number. */
+const REPORT_KINDS: MessageKind[] = ['daily_report', 'tomorrow_list'];
 
 export function whatsappConfigured() {
   return Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
@@ -37,7 +41,7 @@ function normalizePhone(phone: string): string {
 
 interface BookingForMessage {
   id: number; ref: string; customer_name: string; phone: string; whatsapp: string; booking_date: string; slot_label: string;
-  theatre_name: string; branch_name: string; total: number; amount_paid: number; refund_amount?: number; discount?: number; extra_hour_amount?: number; cake_amount?: number; notes?: string; branch_phone?: string;
+  theatre_name: string; branch_name: string; branch_message_name?: string; age_number?: string; total: number; amount_paid: number; refund_amount?: number; discount?: number; extra_hour_amount?: number; cake_amount?: number; notes?: string; branch_phone?: string;
   special_person_name?: string; occasion?: string; package_name?: string; extra_persons?: number; extra_hours?: number;
   cake_name?: string; package_includes?: string[]; items?: BookingItem[];
 }
@@ -75,7 +79,7 @@ export function guestNames(b: { customer_name?: string | null; special_person_na
 
 function params(b: BookingForMessage) {
   return [
-    guestNames(b), b.ref, formatDate(b.booking_date), b.slot_label, b.theatre_name, b.branch_name,
+    guestNames(b), b.ref, formatDate(b.booking_date), b.slot_label, b.theatre_name, b.branch_message_name || b.branch_name,
     inr(b.total), inr(b.amount_paid), inr(b.total - b.amount_paid), ticketUrl(b.ref),
   ];
 }
@@ -94,6 +98,9 @@ const shortList = (list: string[], max: number) => {
   const cut = text.lastIndexOf(', ', Math.max(0, max - MORE.length));
   return `${cut > 0 ? text.slice(0, cut) : text.slice(0, Math.max(0, max - MORE.length - 1)).trimEnd()}${MORE}`;
 };
+
+/** The birthday / anniversary number as the messages show it ('—' when none was given, like the notes and the cake). */
+const ageText = (b: BookingForMessage) => String(b.age_number || '').trim().slice(0, 20) || '—';
 
 /** Booking notes as the confirmation shows them. */
 const notesText = (b: BookingForMessage) => String(b.notes || '').trim().slice(0, 200) || '—';
@@ -114,7 +121,7 @@ function detailedParams(b: BookingForMessage) {
   const head = [name.slice(0, 40), ref, date, time, theatre, branch, pack];
   const tail = [discount > 0 ? `${total} (after ${inr(discount)} discount)` : total, paid, balance, link];
   // Room left in the longest layout (the confirmation, which also carries the notes) once everything else is filled in.
-  const room = MESSAGE_LIMIT - fillMessage(MESSAGE_FORMATS.confirmation, [...head, '', cakeText(b), '', notesText(b), ...tail]).length;
+  const room = MESSAGE_LIMIT - fillMessage(MESSAGE_FORMATS.confirmation, [...head, '', cakeText(b), '', notesText(b), ageText(b), ...tail]).length;
   // Add-ons are what the guest paid for, so they get the room first; the package inclusions (also on the ticket) take the rest.
   const addOns = shortList(extras, Math.max(90, room - 60));
   const inclusions = shortList(includes, Math.max(60, room - addOns.length));
@@ -150,10 +157,10 @@ function templateLayouts(kind: MessageKind, b: BookingForMessage): string[][] {
       // Booking notes (from the guest or the team) sit after the add-ons; the 14-variable layout is the template approved before.
       const d = detailedParams(b);
       const notes = notesText(b);
-      return [[...d.slice(0, 10), notes, ...d.slice(10)], d, full];
+      return [[...d.slice(0, 10), notes, ageText(b), ...d.slice(10)], [...d.slice(0, 10), notes, ...d.slice(10)], d, full];
     }
-    case 'completed': return [completedParams(b)];
-    case 'reschedule': return [detailedParams(b), [name, ref, date, time, theatre, branch, link], full];
+    case 'completed': { const c = completedParams(b); return [[...c.slice(0, 9), ageText(b), ...c.slice(9)], c]; }
+    case 'reschedule': { const d = detailedParams(b); return [[...d.slice(0, 10), ageText(b), ...d.slice(10)], d, [name, ref, date, time, theatre, branch, link], full]; }
     case 'received': return [[name, ref, date, time, theatre, branch, link], full];
     case 'cancellation': return [[name, ref, date, branch, inr(b.amount_paid), inr(b.refund_amount || 0)], [name, ref, date], full];
     case 'reminder': return [[name, whenText(b.booking_date), ref, time, theatre, branch, balance, termsUrl()], [name, ref, time, theatre, branch, balance], full];
@@ -200,8 +207,10 @@ const cleanVar = (t: unknown) => String(t).replace(/\s*[\r\n\t]+\s*/g, ' · ').r
 export async function sendWhatsApp(opts: { to: string; kind: MessageKind; booking?: BookingForMessage; text?: string; vars?: string[]; branch?: string }) {
   const to = normalizePhone(opts.to);
   // Enquiry alerts also carry the branch ('—' when the guest chose none).
-  const enquiry = opts.vars && [...opts.vars.map((v) => v.slice(0, 550)), opts.branch || '—'];
+  const report = REPORT_KINDS.includes(opts.kind) && opts.vars ? opts.vars : null;
+  const enquiry = !report && opts.vars && [...opts.vars.map((v) => v.slice(0, 550)), opts.branch || '—'];
   const text = opts.booking ? opts.text || composeText(opts.kind, opts.booking)
+    : report ? fillMessage(MESSAGE_FORMATS[opts.kind as 'daily_report' | 'tomorrow_list'], report)
     : enquiry ? fillMessage(MESSAGE_FORMATS.enquiry_alert, enquiry) : opts.text || '';
   const template = process.env[`WHATSAPP_TEMPLATE_${opts.kind.toUpperCase()}`];
 
@@ -210,7 +219,7 @@ export async function sendWhatsApp(opts: { to: string; kind: MessageKind; bookin
   let error = 'WhatsApp API is not configured (WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID).';
 
   if (whatsappConfigured() && to.length >= 11 && text) {
-    const layouts = opts.booking ? templateLayouts(opts.kind, opts.booking) : enquiry && opts.vars ? [enquiry, opts.vars] : [];
+    const layouts = opts.booking ? templateLayouts(opts.kind, opts.booking) : report ? [report] : enquiry && opts.vars ? [enquiry, opts.vars] : [];
     const sendTemplate = (values: string[]) => callApi({
       to, type: 'template',
       template: {
@@ -220,7 +229,7 @@ export async function sendWhatsApp(opts: { to: string; kind: MessageKind; bookin
       },
     });
     const sendText = () => callApi({ to, type: 'text', text: { preview_url: true, body: text } });
-    const isTeamAlert = opts.kind === 'admin_alert' || opts.kind === 'enquiry_alert';
+    const isTeamAlert = opts.kind === 'admin_alert' || opts.kind === 'enquiry_alert' || REPORT_KINDS.includes(opts.kind);
     let result = template && layouts.length ? await sendTemplate(layouts[0]) : await sendText();
     // 132000 = wrong variable count: the approved template uses another layout.
     for (const values of layouts.slice(1)) {

@@ -23,13 +23,14 @@ Inclusions: {{8}}
 Cake: {{9}}
 Add-ons: {{10}}
 Notes: {{11}}
+Age / Anniversary: {{12}}
 
 💰 *Payment Summary*
-Total: {{12}}
-Advance Paid: {{13}}
-Balance Due: {{14}}
+Total: {{13}}
+Advance Paid: {{14}}
+Balance Due: {{15}}
 
-🎟️ Ticket: {{15}}
+🎟️ Ticket: {{16}}
 
 Please carry a valid ID proof.
 Team MovieBash 🍿`,
@@ -51,13 +52,14 @@ Package: {{7}}
 Inclusions: {{8}}
 Cake: {{9}}
 Add-ons: {{10}}
+Age / Anniversary: {{11}}
 
 💰 *Payment Summary*
-Total: {{11}}
-Advance Paid: {{12}}
-Balance Due: {{13}}
+Total: {{12}}
+Advance Paid: {{13}}
+Balance Due: {{14}}
 
-🎟️ Ticket: {{14}}
+🎟️ Ticket: {{15}}
 
 Please carry a valid ID proof.
 Team MovieBash 🍿`,
@@ -170,17 +172,52 @@ Branch: {{6}}
 Package: {{7}}
 Cake: {{8}}
 Add-ons: {{9}}
+Age / Anniversary: {{10}}
 
 💰 *Final Payment Summary*
-Discount: {{10}}
-Total: {{11}}
-Paid: {{12}}
-Balance Due: {{13}}
+Discount: {{11}}
+Total: {{12}}
+Paid: {{13}}
+Balance Due: {{14}}
 
-🎟️ Ticket: {{14}}
+🎟️ Ticket: {{15}}
 
 We hope you had a wonderful time. Do visit us again!
 Team MovieBash 🍿`,
+  daily_report: `📊 *DAILY REPORT* 🎬
+
+Date: {{1}}
+
+💰 *Money received*
+Total: {{2}}
+By payment type: {{3}}
+
+🏢 *By branch*
+{{4}}
+
+🎟️ *Bookings*
+{{5}}
+
+🧾 *Revenue and profit*
+Booking revenue: {{6}}
+Expenses: {{7}}
+Net profit: {{8}}
+
+MovieBash Team Report`,
+  tomorrow_list: `📅 *TOMORROW'S BOOKINGS* 🎬
+
+Date: {{1}}
+Branch: {{2}}
+Bookings: {{3}}
+
+{{4}}
+
+💰 *Branch total*
+{{5}}
+
+All branches: {{6}}
+
+MovieBash Team Report`,
 } as const;
 
 export const fillMessage = (format: string, values: string[]) => format.replace(/\{\{(\d+)\}\}/g, (_, n) => values[Number(n) - 1] ?? '—');

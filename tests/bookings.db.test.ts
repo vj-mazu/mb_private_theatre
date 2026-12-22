@@ -427,3 +427,293 @@ test('team bookings need an advance of at least ₹1; website bookings do not', 
   const b = await m.createBooking(form({ slot_id: fx.other, booking_date: addDays(DATE, 30), advance: 0 }), CUSTOMER);
   assert.ok(b.id);
 });
+
+// ---- Custom times (the team picks any start and end). Test room: 5:00-7:00 PM, 7:15-9:15 PM, 9:30-11:00 PM. ----
+const custom = (r: { theatre: number }, start: string, end: string, over: Record<string, unknown> = {}) =>
+  roomForm(r, { slot_id: 0, custom_start: start, custom_end: end, phone: '9000000010', ...over });
+
+test('custom time: stored exactly as picked, filed under the closest usual slot, priced like the same length slot', { skip }, async () => {
+  const r = await shortRoom();
+  const long = await m.createBooking(custom(r, '16:00', '18:30'), STAFF); // 2½ hours: plain price + 1 started extra hour (₹750)
+  let full = await m.getBooking({ id: long.id });
+  assert.deepEqual([full.slot_id, full.slot_start, full.slot_end, full.custom_time, full.extra_hours], [r.five, '16:00', '18:30', true, 1]);
+  assert.equal(full.slot_label, '4:00 PM – 6:30 PM', 'the label shows exactly the picked time, not "+1 hr" on top');
+  assert.equal(full.total, 2200 + 750);
+  assert.equal(full.short_slot, false);
+  await m.setStatus(long.id, 'cancelled', 'test');
+
+  const ninety = await m.createBooking(custom(r, '17:00', '18:30'), STAFF); // 1½ hours before 9 PM: ₹300 less
+  full = await m.getBooking({ id: ninety.id });
+  assert.deepEqual([full.total, full.short_slot, full.short_discount], [1900, true, 300]);
+  await m.setStatus(ninety.id, 'cancelled', 'test');
+
+  const hour = await m.createBooking(custom(r, '17:00', '18:00'), STAFF); // 1 hour: ₹400 less
+  full = await m.getBooking({ id: hour.id });
+  assert.deepEqual([full.total, full.short_discount], [1800, 400]);
+  await m.setStatus(hour.id, 'cancelled', 'test');
+
+  const night = await m.createBooking(custom(r, '21:30', '23:00'), STAFF); // starts at 9 PM or later: no discount
+  full = await m.getBooking({ id: night.id });
+  assert.deepEqual([full.total, full.short_discount], [2200, 0]);
+});
+
+test('custom time: the website cannot book one, and extra hours do not go with it', { skip }, async () => {
+  const r = await shortRoom();
+  await assert.rejects(m.createBooking(custom(r, '17:00', '18:30'), CUSTOMER), /only be booked by the team/);
+  await assert.rejects(m.createBooking(custom(r, '17:00', '18:30', { extra_hours: 1 }), STAFF), /Extra hours/);
+  await assert.rejects(m.createBooking(roomForm(r, { slot_id: 0 }), STAFF), /time slot/);
+  await assert.rejects(m.createBooking(custom(r, '17:00', ''), STAFF), /both the start and the end|end time/);
+});
+
+test('custom time: free slots around it re-split, the website sees it at once, and nothing overlaps', { skip }, async () => {
+  const r = await shortRoom();
+  const b = await m.createBooking(custom(r, '18:00', '20:00'), STAFF); // carried by 5:00 PM (60 min from 6:00); 7:15 PM is 75 min away
+  const day = await occupancy.daySchedule([r.theatre], DATE);
+  const five = day.find((x) => x.id === r.five)!, seven = day.find((x) => x.id === r.seven)!, late = day.find((x) => x.id === r.late)!;
+  assert.deepEqual([five.status, five.start, five.end], ['booked', 18 * 60, 20 * 60]);
+  // 7:15 PM slot moves after the custom booking (8:15 PM) and, with the closing slot fixed, becomes a 1-hour slot 8:15 - 9:15 PM.
+  assert.deepEqual([seven.status, seven.short, seven.start, seven.end], ['open', true, 20 * 60 + 15, 21 * 60 + 15]);
+  assert.equal(late.status, 'open');
+  assert.equal(late.shifted, false);
+  // A website guest books that short slot: 1 hour before 9 PM = ₹400 less.
+  const guest = await m.createBooking(roomForm(r, { slot_id: r.seven, phone: '9000000011' }), CUSTOMER);
+  assert.equal(guest.total, 2200 - 400);
+  assert.ok(b.id);
+});
+
+test('custom time: a slot that overlaps the custom time cannot be booked from the website', { skip }, async () => {
+  const r = await shortRoom();
+  await m.createBooking(custom(r, '17:00', '19:00'), STAFF);
+  await assert.rejects(m.createBooking(roomForm(r, { slot_id: r.five, phone: '9000000012' }), CUSTOMER), /just booked|not available/);
+  // 7:15 PM starts 15 minutes after the custom booking ends: free.
+  const ok = await m.createBooking(roomForm(r, { slot_id: r.seven, phone: '9000000013' }), CUSTOMER);
+  assert.ok(ok.id);
+});
+
+test('custom time: 15 minutes must stay clear of other bookings', { skip }, async () => {
+  const r = await shortRoom();
+  await m.createBooking(custom(r, '17:00', '19:00'), STAFF);
+  await assert.rejects(m.createBooking(custom(r, '19:10', '21:00', { phone: '9000000014' }), STAFF), /15 minutes/);
+  const ok = await m.createBooking(custom(r, '19:15', '21:00', { phone: '9000000015' }), STAFF);
+  assert.ok(ok.id);
+  await assert.rejects(m.createBooking(custom(r, '17:30', '18:30', { phone: '9000000016' }), STAFF), /another booking|usual slots/);
+});
+
+test('custom time: must end by the room closes (23:00) and last at least an hour', { skip }, async () => {
+  const r = await shortRoom();
+  await assert.rejects(m.createBooking(custom(r, '22:00', '23:30'), STAFF), /closes at 11:00 PM/);
+  await assert.rejects(m.createBooking(custom(r, '17:00', '17:45'), STAFF), /at least 60 minutes/);
+  const ok = await m.createBooking(custom(r, '22:00', '23:00'), STAFF);
+  assert.ok(ok.id);
+});
+
+test('custom time: two bookings at the same moment, only one wins', { skip }, async () => {
+  const r = await shortRoom();
+  const results = await Promise.allSettled([
+    m.createBooking(custom(r, '17:00', '19:00', { phone: '9000000017' }), STAFF),
+    m.createBooking(custom(r, '18:00', '20:00', { phone: '9000000018' }), STAFF),
+    m.createBooking(roomForm(r, { slot_id: r.five, phone: '9000000019' }), CUSTOMER),
+  ]);
+  assert.equal(results.filter((x) => x.status === 'fulfilled').length, 1);
+});
+
+test('custom time: editing keeps or changes the time, and the form round-trip does not revert it', { skip }, async () => {
+  const r = await shortRoom();
+  const b = await m.createBooking(custom(r, '17:00', '18:30'), STAFF);
+  let full = await m.getBooking({ id: b.id });
+  // Closing / editing sends the booking back as form input: the custom time must come back with it.
+  const input = { ...m.bookingToInput(full), advance: 0 };
+  assert.deepEqual([input.custom_start, input.custom_end], ['17:00', '18:30']);
+  await m.updateBooking(b.id, input, STAFF);
+  full = await m.getBooking({ id: b.id });
+  assert.deepEqual([full.slot_start, full.slot_end, full.custom_time, full.total], ['17:00', '18:30', true, 1900]);
+  // Changing only the end time is a real change (not "same time").
+  await m.updateBooking(b.id, { ...input, custom_end: '19:00' }, STAFF);
+  full = await m.getBooking({ id: b.id });
+  assert.deepEqual([full.slot_end, full.slot_label, full.total], ['19:00', '5:00 PM – 7:00 PM', 2200]);
+  // Switching back to a usual slot.
+  await m.updateBooking(b.id, { ...input, custom_start: '', custom_end: '', slot_id: r.seven }, STAFF);
+  full = await m.getBooking({ id: b.id });
+  assert.deepEqual([full.custom_time, full.slot_id, full.slot_start, full.slot_end], [false, r.seven, '19:15', '21:15']);
+  // The booking can move to a custom time that overlaps its own old one.
+  await m.updateBooking(b.id, { ...input, custom_start: '19:00', custom_end: '21:00', slot_id: r.seven }, STAFF);
+  full = await m.getBooking({ id: b.id });
+  assert.deepEqual([full.custom_time, full.slot_start, full.slot_end], [true, '19:00', '21:00']);
+});
+
+test('custom time: cancelling it puts the slots back to their usual times', { skip }, async () => {
+  const r = await shortRoom();
+  const b = await m.createBooking(custom(r, '18:00', '20:00'), STAFF);
+  assert.equal((await occupancy.daySchedule([r.theatre], DATE)).find((x) => x.id === r.seven)!.shifted, true);
+  await m.setStatus(b.id, 'cancelled', 'test');
+  const seven = (await occupancy.daySchedule([r.theatre], DATE)).find((x) => x.id === r.seven)!;
+  assert.deepEqual([seven.status, seven.shifted, seven.short, seven.start], ['open', false, false, 19 * 60 + 15]);
+});
+
+// ---- Team reports (daily revenue at 3 AM, tomorrow's bookings at 10 PM) ----
+test('daily report: the figures are the Revenue tab figures, per branch and per payment type', { skip }, async () => {
+  const reports = await import('../lib/server/reports.ts');
+  const today = todayIST();
+  const b = await m.createBooking(form({ booking_date: today, advance: 500, payment_method: 'cash', phone: '9000000031' }), STAFF);
+  await m.addPayment(b.id, 300, 'upi', 'more', 'Test');
+  await m.createBooking(form({ booking_date: today, slot_id: fx.other, advance: 200, payment_method: 'upi', phone: '9000000032' }), STAFF);
+  const v = await reports.dailyReportVars(today);
+  const rev = await revenue.revenueReport(today, today);
+  assert.equal(v.length, 8);
+  assert.equal(v[1], `₹${rev.received.total.toLocaleString('en-IN')}`);
+  assert.equal(rev.received.total, 1000);
+  assert.match(v[2], /Cash ₹500/);
+  assert.match(v[2], /UPI ₹500/);
+  const branchSum = rev.receivedByBranch.reduce((a: number, x: any) => a + x.amount, 0);
+  assert.equal(branchSum, rev.received.total, 'the branches add up to the total');
+  assert.match(v[4], /2 bookings: 0 closed, 2 not closed yet/);
+});
+
+test('tomorrow list: one entry per branch, sorted by time, with branch totals; cancelled and unpaid holds are left out', { skip }, async () => {
+  const reports = await import('../lib/server/reports.ts');
+  const a = await m.createBooking(form({ phone: '9000000041', advance: 500 }), STAFF);
+  const c = await m.createBooking(form({ slot_id: fx.other, phone: '9000000042', advance: 100 }), STAFF);
+  await m.setStatus(c.id, 'cancelled', 'test');
+  await m.createBooking(form({ slot_id: fx.second, phone: '9000000043' }), CUSTOMER); // awaiting payment: not listed
+  const msgs = await reports.tomorrowListMessages(DATE);
+  const here = msgs.filter((x) => x.vars[3].includes('1)'));
+  assert.equal(here.length, 1);
+  const full = await m.getBooking({ id: a.id });
+  assert.match(here[0].vars[3], new RegExp(`^1\\) ${full.slot_label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  assert.ok(!here[0].vars[3].includes('2)'));
+  assert.equal(here[0].vars[2], '1');
+  assert.match(here[0].vars[4], /Advance received ₹500/);
+  assert.equal(msgs.length, (await db.q('SELECT 1 FROM branches WHERE is_active')).length, 'every branch gets a message, even without bookings');
+  for (const x of msgs) assert.equal(x.vars.length, 6);
+});
+
+test('tomorrow list: a long branch list is split in parts that each fit one message', { skip }, async () => {
+  const reports = await import('../lib/server/reports.ts');
+  const r = await shortRoom();
+  for (let i = 0; i < 3; i++) {
+    for (const slot of [r.five, r.seven, r.late]) {
+      await m.createBooking(roomForm(r, { slot_id: slot, booking_date: addDays(DATE, 40 + i), phone: `90000001${i}${slot % 10}`, special_person_name: 'A very long celebration name here', advance: 100 }), STAFF);
+    }
+  }
+  // 9 bookings on three different days: pile them onto one day with custom times to reach the limit.
+  const day = addDays(DATE, 60);
+  for (const [s, e] of [['17:00', '18:00'], ['18:15', '19:15'], ['19:30', '20:30'], ['20:45', '21:45']]) {
+    await m.createBooking(roomForm(r, { slot_id: 0, custom_start: s, custom_end: e, booking_date: day, phone: '9000000099', advance: 100 }), STAFF);
+  }
+  const msgs = (await reports.tomorrowListMessages(day)).filter((x) => x.vars[3].includes('1)'));
+  assert.ok(msgs.length >= 1);
+  for (const x of msgs) assert.ok(x.vars[3].replace(/\n/g, ' · ').length <= 600, 'one message stays under the WhatsApp limit');
+});
+
+test('tomorrow list: 21 bookings in one branch all go out, in parts, none lost or repeated', { skip }, async () => {
+  const reports = await import('../lib/server/reports.ts');
+  const day = addDays(DATE, 80);
+  for (let n = 1; n <= 7; n++) {
+    let t = await db.one<any>('SELECT id FROM theatres WHERE name=$1', [`TEST Many Room ${n}`]);
+    if (!t) {
+      t = await db.one<any>(`INSERT INTO theatres (branch_id, name, base_capacity, max_capacity, base_price, extra_person_price, extra_hour_price, sort_order, is_active)
+        VALUES ($1,$2,6,12,1699,150,750,90,true) RETURNING id`, [fx.branch, `TEST Many Room ${n}`]);
+      for (const [a, b] of [['10:00', '12:00'], ['12:15', '14:15'], ['14:30', '16:30']]) await db.q('INSERT INTO slots (theatre_id, start_time, end_time, is_active) VALUES ($1,$2,$3,true)', [t.id, a, b]);
+      await db.q('INSERT INTO package_prices (package_id, theatre_id, price) VALUES ($1,$2,2200)', [fx.pkg, t.id]);
+    }
+    for (const sl of await db.q<any>('SELECT id FROM slots WHERE theatre_id=$1', [t.id])) {
+      await m.createBooking(form({ theatre_id: t.id, guests: 6, slot_id: sl.id, booking_date: day, phone: `9000${n}0${sl.id % 100}`.padEnd(10, '1').slice(0, 10), customer_name: `Guest number ${n}`, special_person_name: 'A long celebration name', age_number: '25', advance: 100 }), STAFF);
+    }
+  }
+  const msgs = (await reports.tomorrowListMessages(day)).filter((x) => x.vars[3].includes(') TEST') === false && /Many Room/.test(x.vars[3]));
+  assert.ok(msgs.length >= 2, 'a long list is split in parts');
+  const lines = msgs.flatMap((x) => x.vars[3].split('\n')).filter((l) => /Many Room/.test(l));
+  assert.equal(lines.length, 21, 'every booking is in some part');
+  assert.equal(new Set(lines).size, 21, 'no booking is repeated');
+  msgs.forEach((x, i) => { assert.ok(x.vars[3].replace(/\n/g, ' · ').length <= 600); assert.match(x.vars[1], new RegExp(`part ${i + 1} of ${msgs.length}`)); });
+});
+
+test('report messages: sent with their own variables, recorded once, and a repeat is skipped', { skip }, async () => {
+  const reports = await import('../lib/server/reports.ts');
+  const wa = await import('../lib/server/whatsapp.ts');
+  process.env.WHATSAPP_REPORT_NUMBER = '9876500123'; // a dummy number (the real one lives in the server's .env)
+  const r1 = await reports.sendDailyReport(todayIST());
+  assert.deepEqual(r1.messages, ['not_configured']); // no WhatsApp keys in tests: nothing really sent
+  const logged = await db.q<any>("SELECT kind, to_phone, body FROM whatsapp_messages WHERE kind='daily_report'");
+  assert.equal(logged.length, 1);
+  assert.equal(logged[0].to_phone, '919876500123');
+  assert.match(logged[0].body, /DAILY REPORT/);
+  assert.ok(!logged[0].body.includes('{{'), 'every variable is filled');
+  assert.ok(wa.whatsappConfigured() === false);
+  delete process.env.WHATSAPP_REPORT_NUMBER;
+});
+
+test('custom time: two short custom bookings share one long usual slot, in order, 15 minutes apart', { skip }, async () => {
+  const r = await shortRoom();
+  const a = await m.createBooking(custom(r, '17:00', '18:00', { phone: '9000000051' }), STAFF);
+  const b = await m.createBooking(custom(r, '18:15', '19:15', { phone: '9000000052' }), STAFF); // 5:00-7:00 PM slot already carries the first
+  const fa = await m.getBooking({ id: a.id }), fb = await m.getBooking({ id: b.id });
+  assert.deepEqual([fa.slot_id, fb.slot_id], [r.five, r.five]);
+  assert.deepEqual([fb.slot_start, fb.slot_end], ['18:15', '19:15']);
+  // The day: both are shown as booked at their own times; the 7:15 PM slot is pushed 15 minutes after the second.
+  const day = await occupancy.daySchedule([r.theatre], DATE);
+  assert.equal(day.find((x) => x.id === r.five)!.status, 'booked');
+  const seven = day.find((x) => x.id === r.seven)!;
+  assert.ok(seven.status !== 'open' || seven.start >= 19 * 60 + 15 + 15, `the 7:15 PM slot must clear the second booking: ${seven.start}`);
+  // A third custom booking cannot sit on top of either.
+  await assert.rejects(m.createBooking(custom(r, '17:30', '18:30', { phone: '9000000053' }), STAFF), /15 minutes|another booking/);
+  // Cancelling the first leaves the second in place (it now carries the slot) and frees its time.
+  await m.setStatus(a.id, 'cancelled', 'test');
+  const again = await occupancy.daySchedule([r.theatre], DATE);
+  assert.equal(again.find((x) => x.id === r.five)!.status, 'booked');
+  const free = await m.createBooking(custom(r, '17:00', '18:00', { phone: '9000000054' }), STAFF);
+  assert.ok(free.id);
+});
+
+test('custom time: hours beyond 2 are billed as extra hours, the picked time stays exact, edit and close keep the total', { skip }, async () => {
+  const r = await shortRoom();
+  assert.equal((await db.one<any>('SELECT extra_hour_price FROM theatres WHERE id=$1', [r.theatre])).extra_hour_price, 750);
+  const exactly2 = await m.createBooking(custom(r, '17:00', '19:00', { phone: '9000000061' }), STAFF);
+  assert.equal((await m.getBooking({ id: exactly2.id })).total, 2200, 'exactly 2 hours: plain price');
+  await m.setStatus(exactly2.id, 'cancelled', 'test');
+
+  const four = await m.createBooking(custom(r, '17:00', '21:00', { phone: '9000000062' }), STAFF); // 4 hours = base + 2 extra hours
+  let full = await m.getBooking({ id: four.id });
+  assert.deepEqual([full.extra_hours, full.total, full.slot_start, full.slot_end, full.slot_label], [2, 2200 + 2 * 750, '17:00', '21:00', '5:00 PM – 9:00 PM']);
+  // The day shows exactly 5:00 - 9:00 PM (the billed hours are not added to the time a second time).
+  const day = await occupancy.daySchedule([r.theatre], DATE);
+  const carried = day.find((x) => x.id === r.five)!;
+  assert.deepEqual([carried.status, carried.start, carried.end], ['booked', 17 * 60, 21 * 60]);
+  // Edit / close round trip: the form input has no extra hours for a custom time, the total is still the same.
+  const input = { ...m.bookingToInput(full), advance: 0 };
+  assert.equal(input.extra_hours, 0);
+  await m.updateBooking(four.id, input, STAFF);
+  full = await m.getBooking({ id: four.id });
+  assert.deepEqual([full.extra_hours, full.total, full.slot_end], [2, 2200 + 2 * 750, '21:00']);
+  // Longer than 4 hours is refused.
+  await m.setStatus(four.id, 'cancelled', 'test');
+  await assert.rejects(m.createBooking(custom(r, '17:00', '22:00', { phone: '9000000063' }), STAFF), /at most 4 hours/);
+  // 3 hours 15 minutes: the started hour counts (2 extra hours).
+  const odd = await m.createBooking(custom(r, '17:00', '20:15', { phone: '9000000064' }), STAFF);
+  assert.deepEqual([(await m.getBooking({ id: odd.id })).extra_hours], [2]);
+});
+
+test('messages: the number and the branch message name come from the booking; reports use the message name and tag the number', { skip }, async () => {
+  const reports = await import('../lib/server/reports.ts');
+  const wa = await import('../lib/server/whatsapp.ts');
+  const branch = await db.one<any>('SELECT name, message_name FROM branches WHERE id=$1', [fx.branch]);
+  await db.q("UPDATE branches SET message_name='Test Road, Test Area' WHERE id=$1", [fx.branch]);
+  try {
+    const b = await m.createBooking(form({ age_number: '30', phone: '9000000071', advance: 100 }), STAFF);
+    const full = await m.getBooking({ id: b.id });
+    assert.equal(full.age_number, '30');
+    assert.equal(full.branch_message_name, 'Test Road, Test Area');
+    const text = wa.composeText('confirmation', full);
+    assert.match(text, /Branch: Test Road, Test Area\n/);
+    assert.match(text, /Age \/ Anniversary: 30\n/);
+    const msg = (await reports.tomorrowListMessages(DATE)).find((x) => x.vars[1] === 'Test Road, Test Area');
+    assert.ok(msg, 'the list header uses the message name');
+    assert.match(msg!.vars[3], /Age\/Anniv 30/);
+    assert.match((await reports.dailyReportVars(todayIST()))[3], /Test Road, Test Area ₹/);
+    // Empty message name: the branch's own name.
+    await db.q("UPDATE branches SET message_name='' WHERE id=$1", [fx.branch]);
+    assert.equal((await m.getBooking({ id: b.id })).branch_message_name, branch.name);
+  } finally {
+    await db.q('UPDATE branches SET message_name=$2 WHERE id=$1', [fx.branch, branch.message_name]);
+  }
+});

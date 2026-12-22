@@ -125,3 +125,143 @@ test('a fixed 1-hour or 1½-hour slot in the timetable is a short slot; 2-hour s
   assert.deepEqual([d[3].short, d[4].short, d[5].short, d[9].short], [false, true, false, true]);
   assert.equal(d[4].maxExtra, 2, 'a fixed short slot can still take extra time (free slots after it move)');
 });
+
+// ---------- custom times (the team picks any start and end) ----------
+import { planCustomTime, CUSTOM_MIN_MINUTES } from '../lib/day-schedule.ts';
+
+// The real timetables (db/seed.json.gz): theatre 1 = Couple Theater EC; theatre 2 = BTM; theatre 3 closes at 00:45.
+const T1 = [slot(1, '10:00', '12:00'), slot(2, '12:15', '14:15'), slot(3, '14:30', '16:30'), slot(4, '17:00', '18:00'), slot(5, '18:30', '20:30'), slot(6, '20:45', '22:45'), slot(7, '23:00', '01:00')];
+const T2 = [slot(1, '09:30', '11:30'), slot(2, '12:00', '14:00'), slot(3, '14:30', '16:30'), slot(4, '16:45', '18:45'), slot(5, '19:00', '21:00'), slot(6, '21:15', '23:15'), slot(7, '23:30', '01:00')];
+const T3 = [slot(1, '10:00', '12:00'), slot(2, '12:30', '14:30'), slot(3, '15:00', '17:00'), slot(4, '18:00', '20:00'), slot(5, '20:30', '22:30'), slot(6, '22:45', '00:45')];
+const hm = (t: string) => { const [h, m] = t.split(':').map(Number); const x = h * 60 + m; return x < 300 ? x + 1440 : x; };
+/** The day after a custom booking: the carrying slot is booked at the custom time; every other slot is rebuilt around it. */
+function withCustom(slots: ReturnType<typeof slot>[], from: string, to: string, others: [number, Occ][] = []) {
+  const plan = planCustomTime(slots, others.map(([id, o]) => ({ slotId: id, start: o.start, end: o.end })), [], from, to);
+  assert.equal(plan.ok, true, plan.ok ? '' : plan.error);
+  if (!plan.ok) throw new Error();
+  const d = day(slots, [...others, [plan.slotId, booking(99, plan.start, plan.end)]]);
+  return { plan, d };
+}
+
+test('custom 9:00 - 11:00 on a room that opens at 10:00 is filed under the 10:00 slot; the rest of the day is untouched', () => {
+  const { plan, d } = withCustom(T1, '09:00', '11:00');
+  assert.equal(plan.slotId, 1);
+  assert.deepEqual([d[1].status, d[1].start, d[1].end], ['booked', hm('09:00'), hm('11:00')]);
+  for (const id of [2, 3, 4, 5, 6, 7]) assert.equal(d[id].shifted, false, `slot ${id} keeps its time`);
+  assert.equal(d[2].start, hm('12:15'));
+});
+
+test('custom 11:00 - 13:00 on BTM: the slot with the closest start carries it and the 9:30 slot becomes a 1-hour slot before it', () => {
+  const { plan, d } = withCustom(T2, '11:00', '13:00');
+  assert.equal(plan.slotId, 2, '12:00 is 60 min from 11:00; 9:30 is 90 min');
+  assert.deepEqual([d[1].status, d[1].short, d[1].start, d[1].end], ['open', true, hm('09:30'), hm('10:30')]); // 15 min clear before 11:00
+  assert.equal(d[1].maxExtra, 0);
+  assert.equal(d[3].start, hm('14:30'), 'later slots are not moved when there is no overlap');
+});
+
+test('custom 22:30 - 00:30 on theatre 1: the 20:45 slot is cut to 1½ hours and the closing slot is carried', () => {
+  const { plan, d } = withCustom(T1, '22:30', '00:30');
+  assert.equal(plan.slotId, 7);
+  assert.deepEqual([d[6].status, d[6].short, d[6].start, d[6].end], ['open', true, hm('20:45'), hm('22:15')]);
+  assert.equal(d[7].status, 'booked');
+  assert.equal(d[5].start, hm('18:30'));
+});
+
+test('custom time in the last slot: the evenings before it split into the slots that still fit', () => {
+  // 8:00 PM - midnight on theatre 1 (4 hours, the longest) carried by 20:45; the 18:30 - 20:30 slot must now end 15 min before 8:00 PM.
+  const { d } = withCustom(T1, '20:00', '00:00');
+  // 75 minutes are left before 7:45 PM (15 min before the custom time): a 1-hour slot fits, 1½ hours do not.
+  assert.deepEqual([d[5].status, d[5].short, d[5].start, d[5].end], ['open', true, hm('18:30'), hm('19:30')]);
+  assert.equal(d[7].status, 'unavailable', 'the closing slot is inside the custom booking');
+});
+
+test('a free slot that runs into a custom booking is never left open (website could double-book it)', () => {
+  const { d } = withCustom(T2, '17:30', '19:30');
+  for (const id of Object.keys(d).map(Number)) {
+    if (d[id].status === 'open') {
+      const clash = d[id].start < hm('19:30') + GAP_MIN && d[id].end + GAP_MIN > hm('17:30');
+      assert.equal(clash, false, `slot ${id} ${d[id].start}-${d[id].end} overlaps the custom booking`);
+    }
+  }
+});
+
+test('after a custom booking ends late, the next free slot moves later (never earlier) and keeps 15 minutes', () => {
+  const { d } = withCustom(T2, '12:30', '15:30');
+  assert.equal(d[3].status === 'open' ? d[3].start : -1, hm('15:45'));
+  assert.ok(d[3].shifted);
+  assert.ok(d[4].status === 'unavailable' || d[4].start >= d[3].end + GAP_MIN || d[4].short);
+});
+
+test('the day never runs past closing: a custom time may not end after the last slot', () => {
+  assert.equal(planCustomTime(T3, [], [], '22:30', '01:30').ok, false, 'theatre 3 closes at 00:45');
+  assert.equal(planCustomTime(T3, [], [], '22:45', '00:45').ok, true);
+  assert.equal(planCustomTime(T1, [], [], '23:00', '01:00').ok, true);
+  assert.equal(planCustomTime(T1, [], [], '23:00', '01:15').ok, false);
+});
+
+test('custom times need at least an hour, 15 minutes clear of other bookings, and an overlap with a usual slot', () => {
+  assert.equal(planCustomTime(T1, [], [], '10:00', '10:30').ok, false);
+  assert.equal(CUSTOM_MIN_MINUTES, 60);
+  const other = [{ slotId: 2, start: hm('12:15'), end: hm('14:15') }];
+  assert.equal(planCustomTime(T1, other, [], '10:00', '12:10').ok, false, 'ends 5 minutes before a booking');
+  assert.equal(planCustomTime(T1, other, [], '10:00', '12:00').ok, true, 'exactly 15 minutes clear');
+  assert.equal(planCustomTime(T1, other, [], '14:30', '16:00').ok, true);
+  assert.equal(planCustomTime(T1, other, [], '14:20', '16:00').ok, false, 'starts 5 minutes after a booking');
+  assert.equal(planCustomTime(T1, [], [], '07:00', '08:30').ok, false, 'no usual slot there');
+  assert.equal(planCustomTime(T1, [], [{ slotId: 3 }], '14:30', '16:00').ok, false, 'blocked slot');
+  assert.equal(planCustomTime(T1, [], [{ slotId: null }], '11:00', '13:00').ok, false, 'whole day blocked');
+});
+
+test('extra hours of a booking count: the custom time cannot touch them', () => {
+  const stretched = [{ slotId: 1, start: hm('10:00'), end: hm('14:00') }]; // 10:00 - 12:00 plus 2 extra hours
+  assert.equal(planCustomTime(T1, stretched, [], '14:05', '16:00').ok, false);
+  assert.equal(planCustomTime(T1, stretched, [], '14:15', '16:00').ok, true);
+});
+
+test('a slot already booked cannot carry a second booking', () => {
+  const other = [{ slotId: 1, start: hm('10:00'), end: hm('12:00') }];
+  const plan = planCustomTime(T1, other, [], '12:30', '14:30');
+  assert.equal(plan.ok && plan.slotId, 2);
+});
+
+test('sweep: for every custom time on every real timetable, no open slot overlaps the booking or another open slot (15 min apart)', () => {
+  const all = [T1, T2, T3];
+  for (const slots of all) {
+    for (let from = 8 * 60; from <= 24 * 60; from += 15) {
+      for (let len = 60; len <= 360; len += 15) {
+        const f = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+        const plan = planCustomTime(slots, [], [], f(from), f(from + len));
+        if (!plan.ok) continue;
+        const d = Object.values(day(slots, [[plan.slotId, booking(99, plan.start, plan.end)]]));
+        const open = d.filter((x) => x.status === 'open').sort((a, b) => a.start - b.start);
+        for (const o of open) {
+          assert.ok(o.start >= o.end - 1 ? false : true, 'positive length');
+          assert.ok(o.end + GAP_MIN <= plan.start || o.start >= plan.end + GAP_MIN, `custom ${f(from)}+${len}: slot ${o.id} ${o.start}-${o.end} touches it`);
+        }
+        for (let i = 1; i < open.length; i++) assert.ok(open[i].start >= open[i - 1].end + GAP_MIN, `custom ${f(from)}+${len}: open slots ${open[i - 1].id}/${open[i].id} overlap`);
+        const closing = Math.max(...slots.map((x) => hm(x.end_time)));
+        for (const o of open) assert.ok(o.end <= Math.max(closing, hm(slots[slots.length - 1].end_time)) , 'nothing past closing');
+        for (const o of d) assert.ok(o.start >= (slots.find((x) => x.id === o.id)!.start_time ? hm(slots.find((x) => x.id === o.id)!.start_time) : 0) || o.status === 'booked', 'slots never move earlier');
+      }
+    }
+  }
+});
+
+test('two custom times inside one long slot: the second is an extra obstacle, later slots clear it by 15 minutes', () => {
+  // Theatre 1: 10:00-12:00 slot carries 10:00-11:00; a second custom booking 11:15-12:15 shares it.
+  const first = planCustomTime(T1, [], [], '10:00', '11:00');
+  assert.ok(first.ok);
+  const firstBooking = { slotId: first.ok ? first.slotId : 0, start: hm('10:00'), end: hm('11:00'), custom: true };
+  const second = planCustomTime(T1, [firstBooking], [], '11:15', '12:15');
+  assert.deepEqual(second.ok && second.slotId, 1, 'filed under the slot that already carries the first');
+  const d = Object.fromEntries(buildDay(T1, new Map([[1, booking(1, hm('10:00'), hm('11:00'))]]), [], 1, [booking(2, hm('11:15'), hm('12:15'))]).map((x) => [x.id, x]));
+  assert.equal(d[1].status, 'booked');
+  // 12:15 PM slot would start inside the 15-minute gap: moved to 12:30 PM, and the rest follow (never earlier).
+  assert.deepEqual([d[2].status, d[2].start, d[2].shifted], ['open', hm('12:30'), true]);
+  assert.ok(d[3].start >= d[2].end + GAP_MIN);
+});
+
+test('a second custom time that touches a normal booking is still refused', () => {
+  const normal = { slotId: 1, start: hm('10:00'), end: hm('12:00'), custom: false };
+  assert.equal(planCustomTime(T1, [normal], [], '11:00', '13:00').ok, false);
+});

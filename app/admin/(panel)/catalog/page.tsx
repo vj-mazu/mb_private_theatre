@@ -29,11 +29,12 @@ export default function CatalogPage() {
   const configs: Record<string, CrudConfig> = {
     Branches: {
       entity: 'branches', noun: 'Branch', layout: 'grid',
-      defaults: { name: '', slug: '', address: '', phone: '', map_url: '', image_url: '', visit_notes: [], sort_order: 0, is_active: true },
+      defaults: { name: '', slug: '', message_name: '', address: '', phone: '', map_url: '', image_url: '', visit_notes: [], sort_order: 0, is_active: true },
       title: (r) => r.name, subtitle: (r) => r.address, image: (r) => r.image_url,
       fields: [
         { key: 'name', label: 'Branch name', type: 'text', required: true, half: true },
         { key: 'slug', label: 'URL name', type: 'text', hint: 'e.g. electronic-city', required: true, half: true },
+        { key: 'message_name', label: 'Name in WhatsApp messages', type: 'text', hint: 'e.g. Hosa Road, Electronic City. Shown on the Branch line of every message. Leave empty to use the branch name.' },
         { key: 'address', label: 'Full address', type: 'textarea' },
         { key: 'phone', label: 'Phone', type: 'text', half: true },
         { key: 'map_url', label: 'Google Maps link', type: 'text', half: true },

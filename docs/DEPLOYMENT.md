@@ -126,6 +126,8 @@ expired payment holds, cancellations and revenue. The booking tests use a separa
 | `WHATSAPP_TEMPLATE_*` | optional | Approved template names, for messages outside the 24-hour chat window |
 | `WHATSAPP_ADMIN_NUMBER` | recommended | Fallback team WhatsApp (e.g. `919902923656`). Team alerts (payment screenshot uploaded, enquiry, copy of confirmation and final bill) go to the **branch's phone** from Admin → Catalog → Branches; this number is used only when a branch has no phone |
 | `WHATSAPP_TEMPLATE_ADMIN_ALERT` | recommended | Approved template for that alert, so it arrives even if the admin number has not messaged the business number in the last 24 hours (see below) |
+| `WHATSAPP_REPORT_NUMBER` | optional | Gets the **10 PM list of tomorrow's bookings** (branch by branch, with branch totals) and the **3 AM revenue report** of the day before. Needs `CRON_SECRET`. Keep it in `.env`, then run `bash deploy/update.sh` (it adds the crontab lines) |
+| `WHATSAPP_TEMPLATE_DAILY_REPORT`, `WHATSAPP_TEMPLATE_TOMORROW_LIST` | optional | Approved template names for those two reports (templates 9 and 10 in `docs/WHATSAPP_TEMPLATES.md`) |
 
 ### Admin payment alert template
 

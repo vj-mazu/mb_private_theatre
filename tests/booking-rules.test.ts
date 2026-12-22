@@ -131,3 +131,20 @@ test('refund by policy: all of it 72 hours or more before the slot, nothing late
   assert.equal(policyRefund('2026-12-13', '6:00 PM – 8:00 PM', 500, now), 0);
   assert.equal(policyRefund('2026-12-13', '12:30 AM – 2:30 AM', 500, now), 0);
 });
+
+import { parseTypedTime } from '../lib/booking-rules.ts';
+test('a typed time is understood: 12-hour with AM/PM, 24-hour, with or without a colon', () => {
+  const ok = (raw: string, want: string) => assert.deepEqual(parseTypedTime(raw), { ok: true, value: want }, raw);
+  ok('9:30 am', '09:30'); ok('9:30AM', '09:30'); ok('9.30 pm', '21:30'); ok('930p', '21:30'); ok('9 pm', '21:00'); ok('9pm', '21:00');
+  ok('12 am', '00:00'); ok('12:15 am', '00:15'); ok('12 pm', '12:00'); ok('12:45 PM', '12:45'); ok('1 am', '01:00'); ok('11:59 pm', '23:59');
+  ok('21:30', '21:30'); ok('2130', '21:30'); ok('09:30', '09:30'); ok('0930', '09:30'); ok('00:30', '00:30'); ok('13', '13:00'); ok('23:45', '23:45');
+  ok('  10:15   PM ', '22:15');
+});
+
+test('a typed time that could be morning or evening is refused, never guessed', () => {
+  for (const raw of ['9', '9:30', '930', '11:15', '12']) { const r = parseTypedTime(raw); assert.equal(r.ok, false, raw); assert.match(r.ok ? '' : r.error, /AM or PM/, raw); }
+});
+
+test('a typed time that is not a time is refused', () => {
+  for (const raw of ['', 'abc', '25:00', '24:00', '9:75 pm', '13 pm', '0 pm', '9:3', '99']) assert.equal(parseTypedTime(raw).ok, false, raw);
+});

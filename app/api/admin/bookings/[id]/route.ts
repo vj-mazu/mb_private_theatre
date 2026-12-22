@@ -118,7 +118,7 @@ export const POST = route(async (req: Request, { params }: Ctx) => {
       const input = {
         ...base, addons: body.addons, custom_items: body.custom_items, discount: body.discount, notes: body.notes ?? base.notes,
         package_id: body.package_id === undefined ? base.package_id : body.package_id, guests: body.guests ?? base.guests,
-        extra_hours: body.extra_hours ?? base.extra_hours,
+        extra_hours: b.custom_time ? 0 : body.extra_hours ?? base.extra_hours, // a custom time bills its own extra hours from its start/end
       };
       await updateBooking(b.id, input, staffActor);
       if (body.final_amount > 0) await addPayment(b.id, body.final_amount, body.method, 'Final payment on completion', s.name);

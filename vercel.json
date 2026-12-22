@@ -8,6 +8,14 @@
     {
       "path": "/api/cron/reminders",
       "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/cron/tomorrow-list",
+      "schedule": "30 16 * * *"
+    },
+    {
+      "path": "/api/cron/daily-report",
+      "schedule": "30 21 * * *"
     }
   ]
 }

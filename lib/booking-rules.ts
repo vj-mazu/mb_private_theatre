@@ -13,10 +13,30 @@ export function addDays(date: string, days: number): string {
 }
 
 /** "18:30" -> "6:30 PM" */
-function to12h(hhmm: string): string {
+export function to12h(hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number);
   const hour = h % 24;
   return `${hour % 12 || 12}:${String(m).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
+}
+
+/**
+ * A time typed by hand -> "HH:MM" (24 h). Accepts "9", "930", "9:30", "9.30 pm", "9:30PM", "21:30", "0930", "00:30".
+ * 1-12 with no AM/PM and no leading zero is refused ("Add AM or PM"), so a booking is never saved at a guessed time.
+ */
+export function parseTypedTime(raw: string): { ok: true; value: string } | { ok: false; error: string } {
+  const text = String(raw || '').trim().toLowerCase().replace(/\./g, ':').replace(/\s+/g, ' ');
+  const m = /^(\d{1,2})(?::?(\d{2}))?\s?(a|p)?m?$/.exec(text);
+  if (!m) return { ok: false, error: 'Type a time like 9:30 AM or 21:30' };
+  let h = Number(m[1]);
+  const min = m[2] ? Number(m[2]) : 0;
+  if (min > 59) return { ok: false, error: 'Minutes must be 00 to 59' };
+  if (m[3]) {
+    if (h < 1 || h > 12) return { ok: false, error: 'With AM or PM, the hour is 1 to 12' };
+    h = m[3] === 'p' ? (h === 12 ? 12 : h + 12) : (h === 12 ? 0 : h);
+  } else if (h >= 1 && h <= 12 && !m[1].startsWith('0')) {
+    return { ok: false, error: 'Add AM or PM (for example 9:30 PM), or type 24-hour time like 21:30' };
+  } else if (h > 23) return { ok: false, error: 'Hour must be 0 to 23' };
+  return { ok: true, value: `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}` };
 }
 
 export function slotLabel(start: string, end: string, extraHours = 0): string {
@@ -29,6 +49,15 @@ export function slotLabel(start: string, end: string, extraHours = 0): string {
 
 /** A guest can extend a slot by up to this many hours (if the following time is free). */
 export const MAX_EXTRA_HOURS = 2;
+
+/** A custom time up to this long costs the plain package price; each started hour beyond it is an extra hour (the room's extra-hour price). */
+export const CUSTOM_BASE_MINUTES = 120;
+
+/** Extra hours a custom start/end ("HH:MM") is billed: each started hour beyond CUSTOM_BASE_MINUTES (at most MAX_EXTRA_HOURS). */
+export function customExtraHours(start: string, end: string): number {
+  const s = slotSpan(start, end, 0);
+  return Math.min(MAX_EXTRA_HOURS, Math.max(0, Math.ceil((s.end - s.start - CUSTOM_BASE_MINUTES) / 60)));
+}
 
 /**
  * Short slot lengths (minutes), longest first. When an earlier booking's extra hours push a slot so it no longer fits,

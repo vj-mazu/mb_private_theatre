@@ -44,7 +44,7 @@ export async function revenueReport(from: string, to: string, branch?: number, t
   let expWhere = 'spent_on BETWEEN $1::date AND $2::date';
   if (branch) { expParams.push(branch); expWhere += ' AND branch_id = $3'; }
 
-  const [[totals], [advances], daily, byBranch, byTheatre, bySource, byPackage, methods, [registered], paidIn, [expenses], refunds] = await Promise.all([
+  const [[totals], [advances], daily, byBranch, byTheatre, bySource, byPackage, methods, [registered], paidIn, [expenses], refunds, paidInByBranch, refundsByBranch] = await Promise.all([
     q<any>(`SELECT count(*) FILTER (WHERE bk.status='completed')::int AS bookings, COALESCE(sum(${KEPT}),0)::int AS revenue, COALESCE(sum(${KEPT}),0)::int AS collected,
               COALESCE(sum(bk.discount) FILTER (WHERE bk.status='completed'),0)::int AS discounts,
               COALESCE(sum(bk.items_amount + bk.cake_amount) FILTER (WHERE bk.status='completed'),0)::int AS addons,
@@ -72,7 +72,15 @@ export async function revenueReport(from: string, to: string, branch?: number, t
     q<any>(`SELECT COALESCE(sum(amount),0)::int AS total, count(*)::int AS entries FROM expenses WHERE ${expWhere}`, expParams),
     q<any>(`SELECT bk.refund_method AS label, count(*)::int AS payments, COALESCE(sum(bk.refund_amount),0)::int AS amount
             FROM bookings bk WHERE ${refWhere} GROUP BY 1`, refParams),
+    q<any>(`SELECT br.name AS label, COALESCE(sum(pm.amount),0)::int AS amount
+            FROM payments pm JOIN bookings bk ON bk.id = pm.booking_id JOIN branches br ON br.id = bk.branch_id WHERE ${recWhere} GROUP BY 1`, recParams),
+    q<any>(`SELECT br.name AS label, COALESCE(sum(bk.refund_amount),0)::int AS amount
+            FROM bookings bk JOIN branches br ON br.id = bk.branch_id WHERE ${refWhere} GROUP BY 1`, refParams),
   ]);
+  // Money received per branch (payments minus refunds), the same rule as `received`.
+  const perBranch = new Map<string, number>();
+  for (const r of paidInByBranch) perBranch.set(r.label, (perBranch.get(r.label) || 0) + r.amount);
+  for (const r of refundsByBranch) perBranch.set(r.label, (perBranch.get(r.label) || 0) - r.amount);
   // Money in minus refunds paid back, per method.
   const byMethod = new Map<string, { label: string; payments: number; amount: number }>();
   for (const r of paidIn) byMethod.set(r.label, { label: r.label, payments: r.payments, amount: r.amount });
@@ -86,6 +94,7 @@ export async function revenueReport(from: string, to: string, branch?: number, t
   return {
     totals, advances, daily, byBranch, byTheatre, bySource, byPackage, methods, registered: registered?.registered ?? 0,
     received: { methods: received, total: receivedTotal },
+    receivedByBranch: Array.from(perBranch, ([label, amount]) => ({ label, amount })),
     expenses: expenses?.total ?? 0,
     net: (totals?.revenue ?? 0) - (expenses?.total ?? 0),
   };

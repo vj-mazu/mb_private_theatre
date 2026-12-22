@@ -423,3 +423,21 @@ ALTER TABLE branches ADD COLUMN IF NOT EXISTS visit_notes JSONB NOT NULL DEFAULT
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS age_number TEXT NOT NULL DEFAULT '';
 -- Money returned to the guest when a booking is cancelled (entered by staff; sent in the WhatsApp message).
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_amount INTEGER NOT NULL DEFAULT 0;
+-- Custom times (Dec 2026): the team can book any start/end. The booking is filed under the usual slot it overlaps most
+-- closely (slot_id) but keeps its own slot_start / slot_end; free time around it is re-split by the day schedule.
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS custom_time BOOLEAN NOT NULL DEFAULT false;
+-- Two short custom times can share one long usual slot, so custom bookings are left out of the one-booking-per-slot rule
+-- (the day schedule, under the theatre-day lock, keeps them from overlapping).
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'bookings_slot_unique' AND indexdef NOT LIKE '%custom_time%') THEN
+    DROP INDEX bookings_slot_unique;
+  END IF;
+END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS bookings_slot_unique
+  ON bookings (theatre_id, booking_date, slot_id)
+  WHERE is_deleted = false AND status <> 'cancelled' AND NOT custom_time;
+
+-- How a branch is written in WhatsApp messages ("Hosa Road, Electronic City"); empty = the branch name. Edit in Admin → Branches.
+ALTER TABLE branches ADD COLUMN IF NOT EXISTS message_name TEXT NOT NULL DEFAULT '';
+UPDATE branches SET message_name = 'Hosa Road, Electronic City' WHERE message_name = '' AND name = 'Electronic City';
+UPDATE branches SET message_name = '9th Main Road, BTM 1st Stage' WHERE message_name = '' AND name = 'BTM 1st Stage';

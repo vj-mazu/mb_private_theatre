@@ -6,9 +6,10 @@ import { Minus, Plus, Trash2, Check } from 'lucide-react';
 import { Button, Field, Input, Select, Textarea, api, cn, useToast } from '@/components/ui';
 import { CakeWeight } from '@/components/booking/CakeWeight';
 import { SignInAgain } from '@/components/admin/SignInAgain';
+import { TimeField } from '@/components/admin/TimeField';
 import { DateInput } from '@/components/DateInput';
 import {
-  PAYMENT_METHODS, SOURCES, addMonths, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, phoneDigits, isValidPhone, cakeCharge, chargedQty, kgLabel, computeQuote, durationLabel, formatDate, inr, isSlotExpired, shortPackagePrice, shortSlotDiscount, slotLabel, todayIST, type BookingItem,
+  PAYMENT_METHODS, SOURCES, addMonths, customExtraHours, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, phoneDigits, isValidPhone, cakeCharge, chargedQty, kgLabel, computeQuote, durationLabel, formatDate, inr, isSlotExpired, shortPackagePrice, shortSlotDiscount, slotLabel, todayIST, type BookingItem,
 } from '@/lib/booking-rules';
 
 type Catalog = any;
@@ -20,6 +21,8 @@ interface BookingFormValue {
   package_id: number | null; guests: number; cake_id: number | null; cake_kg: number; extra_hours?: number; addons: { addon_id: number; qty: number }[];
   custom_items: { name: string; price: number; qty: number }[]; coupon_code: string; discount: number; source: string;
   advance: number; payment_method: string; notes: string; entry_addon_id?: number | null;
+  /** A team-chosen start/end ("HH:MM") instead of a usual slot. */
+  custom_start?: string; custom_end?: string;
 }
 
 /** `booked`: the booking's stored time and short-slot discount when editing (kept while date, room, slot and extra hours stay the same). */
@@ -46,6 +49,9 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
     package_id: null, guests: 0, cake_id: null, cake_kg: 0.5, extra_hours: 0, addons: [], custom_items: [], coupon_code: '', discount: 0,
     source: 'walkin', advance: 0, payment_method: 'upi', notes: '',
   });
+  // Custom time: the customer wants a start/end that is not one of the usual slots. The server checks it live and files it under the closest usual slot.
+  const [customOn, setCustomOn] = useState(!!initial?.custom_start);
+  const [customCheck, setCustomCheck] = useState<{ ok: boolean; error?: string; label?: string; length?: string; short?: boolean; start?: string; end?: string } | null>(null);
   const [customs, setCustoms] = useState<Custom[]>(initial?.custom_items?.length ? initial.custom_items : []);
   const set = <K extends keyof BookingFormValue>(k: K, val: BookingFormValue[K]) => setV((s) => ({ ...s, [k]: val }));
   // "Other" occasion: staff type the occasion themselves (also used when an existing booking has a custom one).
@@ -81,15 +87,26 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
       }).catch(() => setBooked([]));
   }, [v.branch_id, v.booking_date, bookingId]);
 
+  useEffect(() => {
+    setCustomCheck(null);
+    if (!customOn || !v.theatre_id || !v.booking_date || !v.custom_start || !v.custom_end) return;
+    let live = true;
+    const t = setTimeout(() => {
+      api(`/api/admin/custom-time?theatre=${v.theatre_id}&date=${v.booking_date}&start=${v.custom_start}&end=${v.custom_end}${bookingId ? `&exclude=${bookingId}` : ''}`)
+        .then((r) => { if (live) setCustomCheck(r); }).catch((e) => { if (live) setCustomCheck({ ok: false, error: e.message }); });
+    }, 350);
+    return () => { live = false; clearTimeout(t); };
+  }, [customOn, v.theatre_id, v.booking_date, v.custom_start, v.custom_end, bookingId, booked.length]);
+
   const theatres = useMemo(() => cat?.theatres.filter((t: any) => t.branch_id === v.branch_id) || [], [cat, v.branch_id]);
   const theatre = theatres.find((t: any) => t.id === v.theatre_id);
   const pkg = cat?.packages.find((p: any) => p.id === v.package_id);
   // Editing without changing date, room, slot or extra hours keeps the booked time and its short-slot price (as the server does).
-  const sameTime = !!(bookingId && initial && bookedTime?.start) && v.booking_date === initial!.booking_date && v.theatre_id === initial!.theatre_id
+  const sameTime = !!(bookingId && initial && bookedTime?.start) && !customOn && !initial?.custom_start && v.booking_date === initial!.booking_date && v.theatre_id === initial!.theatre_id
     && v.slot_id === initial!.slot_id && (v.extra_hours || 0) === (initial!.extra_hours || 0);
   const at = (tid: number, s: any) => (sameTime && tid === initial!.theatre_id && s.id === initial!.slot_id
     ? { start: bookedTime!.start, end: bookedTime!.end, shifted: false, short: bookedTime!.short } : liveAt(tid, s));
-  const chosen = theatre?.slots.find((x: any) => x.id === v.slot_id);
+  const chosen = customOn ? undefined : theatre?.slots.find((x: any) => x.id === v.slot_id);
   const short = theatre && chosen ? !!at(theatre.id, chosen).short : false;
   // ₹ off packages for a short slot (1 h / 1½ h before 9 PM). An unchanged booking keeps the amount it was given.
   const slotDiscount = (t: any, s: any) => {
@@ -97,7 +114,15 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
     const x = at(t.id, s);
     return shortSlotDiscount(t, x.start, x.end, !!x.short);
   };
-  const discount = theatre && chosen ? slotDiscount(theatre, chosen) : 0;
+  // A custom time is priced like a slot of the same length: up to 1 hour / 1½ hours get that room's short-slot amount (not from 9 PM).
+  const sameCustom = !!(bookingId && initial?.custom_start) && customOn && v.custom_start === initial.custom_start && v.custom_end === initial.custom_end
+    && v.booking_date === initial.booking_date && v.theatre_id === initial.theatre_id;
+  const customDiscount = !theatre || !customOn || !customCheck?.ok ? 0
+    : sameCustom && bookedTime?.discount != null ? Number(bookedTime.discount)
+    : shortSlotDiscount(theatre, customCheck.start!, customCheck.end!, !!customCheck.short);
+  // Hours beyond 2 are billed as extra hours at the room's price (same as the server).
+  const customHours = customOn && customCheck?.ok ? customExtraHours(customCheck.start!, customCheck.end!) : 0;
+  const discount = customOn ? customDiscount : theatre && chosen ? slotDiscount(theatre, chosen) : 0;
   const pkgPrice = pkg && theatre && theatre.prices[pkg.id] ? packageBase(shortPackagePrice(theatre.prices[pkg.id].price, discount), pkg, v.guests) : undefined;
   const included = theatre ? includedGuests(pkg, theatre) : 0;
   // Packages this room sells; an older booking also keeps its own, even if no longer sold.
@@ -142,7 +167,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
   const quote = theatre ? computeQuote({
     basePrice: pkg ? pkgPrice ?? 0 : theatre.base_price, includesCake: false, baseCapacity: included,
     extraPersonPrice: theatre.extra_person_price, guests: v.guests, cakePrice: cakeCharge(cake, v.cake_kg || 0.5, !!pkg?.includes_cake), items, discount: v.discount,
-    extraHours: v.extra_hours || 0, extraHourPrice: theatre.extra_hour_price,
+    extraHours: customOn ? customHours : v.extra_hours || 0, extraHourPrice: theatre.extra_hour_price,
   }) : null;
   const paid = bookingId ? amountPaid : v.advance;
 
@@ -172,12 +197,17 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
     if (v.special_person_name.trim().length < 2) return setError("Enter the special person's name (at least 2 characters)");
     if (!isValidPhone(v.whatsapp)) return setError('Enter a valid 10-digit WhatsApp mobile number');
     if (v.phone.trim() && !isValidPhone(v.phone)) return setError('Calling phone must be a valid 10-digit mobile number');
-    if (!v.slot_id) return setError('Choose a time slot');
+    if (customOn) {
+      if (!v.custom_start || !v.custom_end) return setError('Choose the start and end time');
+      if (customCheck && !customCheck.ok) return setError(customCheck.error || 'This custom time is not available');
+      if (!customCheck) return setError('Checking the custom time, try again in a moment');
+    } else if (!v.slot_id) return setError('Choose a time slot');
     if (otherOccasion && v.occasion.trim().length < 2) return setError('Type the occasion');
     if (!bookingId && quote && quote.total >= 1 && v.advance < 1) return setError('Enter the advance received (at least ₹1)');
     if (pkg && pkgPrice === undefined) return setError(`${pkg.name} has no price for ${theatre?.name}. Choose Custom or set a price in Packages.`);
     const payload = {
       ...v,
+      custom_start: customOn ? v.custom_start : '', custom_end: customOn ? v.custom_end : '', extra_hours: customOn ? 0 : v.extra_hours,
       customer_name: v.customer_name.trim() || v.special_person_name.trim(),
       phone: v.phone.trim() || v.whatsapp.trim(),
       custom_items: customs.filter((c) => c.name.trim() && c.price !== '').map((c) => ({ ...c, price: Number(c.price) })),
@@ -255,9 +285,9 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
               const isBlocked = blocked.includes(`${theatre.id}:${s.id}`);
               const taken = booked.includes(`${theatre.id}:${s.id}`) || isBlocked;
               const started = isSlotExpired(v.booking_date, at(theatre.id, s).start, 0, now);
-              const active = v.slot_id === s.id;
+              const active = !customOn && v.slot_id === s.id;
               return (
-                <button type="button" key={s.id} disabled={taken} onClick={() => setV((x) => ({ ...x, slot_id: s.id, extra_hours: 0 }))}
+                <button type="button" key={s.id} disabled={taken} onClick={() => { setCustomOn(false); setV((x) => ({ ...x, slot_id: s.id, extra_hours: 0, custom_start: '', custom_end: '' })); }}
                   className={cn('rounded-xl border px-3 py-2.5 text-left text-sm transition-all duration-200',
                     active ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-200' : 'border-line bg-white hover:border-brand-300',
                     taken && 'cursor-not-allowed bg-cream-deep text-navy-faint line-through hover:border-line')}>
@@ -267,6 +297,28 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
                 </button>
               );
             })}
+          </div>
+          <div className="mt-3 rounded-xl border border-dashed border-brand-300 bg-brand-50/40 p-3">
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" checked={customOn} className="h-4 w-4"
+                onChange={(e) => { setCustomOn(e.target.checked); setV((x) => ({ ...x, slot_id: 0, extra_hours: 0, custom_start: e.target.checked ? x.custom_start : '', custom_end: e.target.checked ? x.custom_end : '' })); }} />
+              Custom time <span className="font-normal text-navy-soft">— the guest wants a time that is not in the list. Type it or pick from the list.</span>
+            </label>
+            {customOn && (
+              <div className="mt-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="From"><TimeField value={v.custom_start || ''} onChange={(x) => set('custom_start', x)} /></Field>
+                  <Field label="To"><TimeField value={v.custom_end || ''} onChange={(x) => set('custom_end', x)} /></Field>
+                </div>
+                <p className={cn('mt-2 text-sm font-semibold', customCheck?.ok ? 'text-green-700' : customCheck ? 'text-red-600' : 'text-navy-soft')}>
+                  {!v.custom_start || !v.custom_end ? 'Choose the start and end time.'
+                    : !customCheck ? 'Checking…'
+                    : customCheck.ok ? `✓ ${customCheck.label} · ${customCheck.length}${discount > 0 ? ` · packages ${inr(discount)} less` : ''}${customHours > 0 && theatre ? ` · ${customHours} extra hour${customHours > 1 ? 's' : ''} ${inr(customHours * theatre.extra_hour_price)}` : ''}`
+                    : customCheck.error}
+                </p>
+                <p className="mt-1 text-xs text-navy-soft">Keeps 15 minutes before and after the other bookings and ends by closing time. Once saved, the other slots of the day adjust on their own.</p>
+              </div>
+            )}
           </div>
         </Section>
 
@@ -316,7 +368,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
               <Stepper editable value={extraPersons} onChange={(n) => set('guests', included + n)} max={STAFF_MAX_GUESTS - included} />
             </div>
           )}
-          {theatre && v.slot_id > 0 && (() => {
+          {theatre && v.slot_id > 0 && !customOn && (() => {
             const max = extraMax[`${theatre.id}:${v.slot_id}`] ?? 0;
             const slot = theatre.slots.find((x: any) => x.id === v.slot_id);
             return (
@@ -416,7 +468,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
         <h2 className="font-sans text-sm font-bold">Summary</h2>
         {theatre && (
           <p className="mt-1 text-xs text-navy-soft">
-            {formatDate(v.booking_date)} · {theatre.slots.find((s: any) => s.id === v.slot_id) ? slotLabel(at(theatre.id, theatre.slots.find((s: any) => s.id === v.slot_id)).start, at(theatre.id, theatre.slots.find((s: any) => s.id === v.slot_id)).end, v.extra_hours || 0) : 'No slot yet'}
+            {formatDate(v.booking_date)} · {customOn ? (customCheck?.ok ? customCheck.label : 'Custom time') : theatre.slots.find((s: any) => s.id === v.slot_id) ? slotLabel(at(theatre.id, theatre.slots.find((s: any) => s.id === v.slot_id)).start, at(theatre.id, theatre.slots.find((s: any) => s.id === v.slot_id)).end, v.extra_hours || 0) : 'No slot yet'}
             <br />{theatre.name}
           </p>
         )}
