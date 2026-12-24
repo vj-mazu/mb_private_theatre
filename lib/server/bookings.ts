@@ -53,7 +53,7 @@ const bookingInput = z.object({
   discount: z.coerce.number().int().min(0).optional().default(0), // staff only
   source: z.enum(['website', 'whatsapp', 'phone', 'walkin', 'instagram', 'other']).optional().default('website'),
   advance: z.coerce.number().int().min(0).optional().default(0), // staff only
-  payment_method: z.enum(['upi', 'cash', 'card', 'bank']).optional().default('upi'),
+  payment_method: z.enum(['upi', 'cash']).optional().default('upi'),
   notes: z.string().trim().max(1000).optional().default(''),
 });
 type BookingInput = z.infer<typeof bookingInput>;
@@ -432,7 +432,8 @@ export async function getBooking(where: { id?: number; ref?: string }) {
   const row = await one<any>(
     `SELECT bk.*, t.name AS theatre_name, t.image_url AS theatre_image, br.name AS branch_name, COALESCE(NULLIF(br.message_name,''), br.name) AS branch_message_name, br.address AS branch_address,
             br.map_url, br.phone AS branch_phone, br.visit_notes AS branch_notes,
-            (SELECT method FROM payments WHERE booking_id = bk.id ORDER BY created_at DESC LIMIT 1) AS payment_method
+            (SELECT method FROM payments WHERE booking_id = bk.id ORDER BY created_at DESC LIMIT 1) AS payment_method,
+            (SELECT amount FROM payments WHERE booking_id = bk.id ORDER BY created_at ASC, id ASC LIMIT 1) AS advance_paid
      FROM bookings bk JOIN theatres t ON t.id=bk.theatre_id JOIN branches br ON br.id=bk.branch_id
      WHERE ${where.id ? 'bk.id=$1' : 'bk.ref=$1'}`, [where.id ?? where.ref]);
   return row;
@@ -463,6 +464,7 @@ export function bookingToInput(b: any): BookingInput {
 
 export async function addPayment(bookingId: number, amount: number, method: string, note: string, by: string) {
   if (!Number.isFinite(amount) || amount <= 0) throw new BookingError('Enter a valid amount');
+  if (method !== 'upi' && method !== 'cash') throw new BookingError('Payment method must be UPI or Cash');
   await tx(async (c) => {
     await q('INSERT INTO payments (booking_id, amount, method, note, recorded_by) VALUES ($1,$2,$3,$4,$5)', [bookingId, Math.round(amount), method, note, by], c);
     await q('UPDATE bookings SET amount_paid = amount_paid + $2, updated_at=now() WHERE id=$1', [bookingId, Math.round(amount)], c);
@@ -481,6 +483,7 @@ export async function changePayment(bookingId: number, paymentId: number, patch:
     was = await one<any>('SELECT * FROM payments WHERE id=$1 AND booking_id=$2 FOR UPDATE', [paymentId, bookingId], c);
     if (!was) throw new BookingError('Payment not found', 404);
     if (patch) {
+      if (patch.method !== 'upi' && patch.method !== 'cash') throw new BookingError('Payment method must be UPI or Cash');
       const amount = Math.round(patch.amount);
       await q('UPDATE payments SET amount=$2, method=$3, note=$4 WHERE id=$1', [paymentId, amount, patch.method, patch.note], c);
       await q('UPDATE bookings SET amount_paid = GREATEST(0, amount_paid + $2), updated_at=now() WHERE id=$1', [bookingId, amount - was.amount], c);
@@ -507,7 +510,7 @@ export async function setStatus(bookingId: number, status: string, by: string, e
       const refund = Number(extra.refund) || 0;
       params.push(refund); sets.push(`refund_amount=$${params.length}`);
       if (refund > 0) {
-        params.push(['upi', 'cash', 'card', 'bank'].includes(String(extra.refund_method)) ? String(extra.refund_method) : 'upi');
+        params.push(['upi', 'cash'].includes(String(extra.refund_method)) ? String(extra.refund_method) : 'upi');
         sets.push(`refund_method=$${params.length}`, 'refunded_at=now()');
       }
     }

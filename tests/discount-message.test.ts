@@ -19,7 +19,7 @@ test('no discount: the total line is unchanged', () => {
 
 test('closing a booking: the final bill lists every extra with its price, the discount, total, paid and balance', () => {
   const text = composeText('completed', {
-    ...booking, discount: 500, total: 6047, amount_paid: 6047, package_name: 'Kids Premium', extra_persons: 2, cake_name: 'White Forest · 500 g',
+    ...booking, discount: 500, total: 6047, amount_paid: 6047, advance_paid: 500, package_name: 'Kids Premium', extra_persons: 2, cake_name: 'White Forest · 500 g',
     extra_hours: 1, extra_hour_amount: 1000,
     items: [
       { kind: 'addon', name: 'DSLR Photography', price: 1500, qty: 1 },
@@ -29,7 +29,7 @@ test('closing a booking: the final bill lists every extra with its price, the di
   assert.match(text, /BOOKING COMPLETED/);
   assert.match(text, /Package: Kids Premium \(\+2 extra person\)/);
   assert.match(text, /Add-ons: DSLR Photography ₹1,500, Extra balloons ×2 ₹600, 1 extra hour\(s\) ₹1,000/);
-  assert.match(text, /Discount: ₹500\nTotal: ₹6,047\nPaid: ₹6,047\nBalance Due: ₹0/);
+  assert.match(text, /Discount: ₹500\nTotal: ₹6,047\nAdvance Paid: ₹500\nBalance Paid: ₹5,547\nBalance Due: ₹0/);
 });
 
 test('final bill with no discount says None', () => {
@@ -111,7 +111,24 @@ test('the Branch line shows the branch message name (Hosa Road, Electronic City)
 });
 
 test('with the number and the longer branch name the confirmation still fits one message (1024 characters)', () => {
-  const big = { ...booking, age_number: '25', branch_message_name: '9th Main Road, BTM 1st Stage', notes: 'x'.repeat(300), package_includes: Array.from({ length: 30 }, (_, i) => `Long inclusion item number ${i}`),
+  const big = { ...booking, occasion: 'Bride to be', age_number: '25', branch_message_name: '9th Main Road, BTM 1st Stage', notes: 'x'.repeat(300), package_includes: Array.from({ length: 30 }, (_, i) => `Long inclusion item number ${i}`),
     items: Array.from({ length: 30 }, (_, i) => ({ kind: 'addon' as const, name: `Add-on with a long name ${i}`, price: 100, qty: 1 })) };
   for (const kind of ['confirmation', 'reschedule', 'completed'] as const) assert.ok(composeText(kind, big).length <= 1024, `${kind}: ${composeText(kind, big).length}`);
+});
+
+test('phone, occasion and age appear in all booking WhatsApp messages', () => {
+  const fullBooking = { ...booking, phone: '9448548554', whatsapp: '9448548554', occasion: 'Bride to be', age_number: '25' };
+  for (const kind of ['confirmation', 'reschedule', 'received', 'cancellation', 'reminder', 'completed'] as const) {
+    const text = composeText(kind, fullBooking);
+    assert.match(text, /\nPhone: \+919448548554\n/, `${kind} phone`);
+    assert.match(text, /\nOccasion: Bride to be\n/, `${kind} occasion`);
+    assert.match(text, /\nAge \/ Anniversary: 25\n/, `${kind} age`);
+    assert.ok(text.length <= 1024, `${kind} too long: ${text.length}`);
+  }
+  const alert = composeText('admin_alert', fullBooking);
+  assert.match(alert, /\nWhatsApp: \+919448548554\n/);
+  assert.match(alert, /\nOccasion: Bride to be\n/);
+  assert.match(alert, /\nAge \/ Anniversary: 25\n/);
+  // Blank occasion falls back to a dash.
+  assert.match(composeText('confirmation', booking), /\nOccasion: —\n/);
 });

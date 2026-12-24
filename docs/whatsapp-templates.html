@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MovieBash — Meta WhatsApp Templates (Copy &amp; Paste)</title>
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --card: #ffffff;
+      --ink: #0e2a47;
+      --muted: #52667a;
+      --line: #e4ded3;
+      --accent: #0f766e;
+      --accent-soft: #e6f4f2;
+      --warn: #b45309;
+      --warn-soft: #fef3c7;
+      --ok: #15803d;
+      --ok-soft: #dcfce7;
+      --code-bg: #f8fafc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 28px 18px 80px; }
+    header h1 { margin: 0 0 6px; font-size: 26px; }
+    header p { margin: 0; color: var(--muted); font-size: 14px; }
+    .banner {
+      margin-top: 18px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: var(--warn-soft);
+      border: 1px solid #f59e0b55;
+      font-size: 14px;
+    }
+    .banner strong { color: #78350f; }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin: 18px 0;
+    }
+    .progress {
+      margin-left: auto;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 6px 12px;
+      border-radius: 999px;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .15s, border-color .15s;
+    }
+    .btn:hover { background: #f1ede4; }
+    .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .btn.primary:hover { background: #163d65; }
+    .btn.sm { padding: 4px 9px; font-size: 12px; }
+    .btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .btn.copied { background: var(--ok) !important; border-color: var(--ok) !important; color: #fff !important; }
+    .summary {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow-x: auto;
+      margin-bottom: 24px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+    th { background: #faf8f4; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    tr:last-child td { border-bottom: none; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge.new { background: var(--warn-soft); color: var(--warn); }
+    .badge.unchanged { background: var(--ok-soft); color: var(--ok); }
+    .badge.vars { background: var(--accent-soft); color: var(--accent); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+    .card.done { border-color: #16a34a66; background: #fcfffd; }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .card-title { display: flex; align-items: center; gap: 10px; }
+    .card-title h2 { margin: 0; font-size: 18px; }
+    .meta-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .meta-box {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 8px 10px;
+      background: #faf8f4;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .meta-box label { display: block; font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+    .meta-box code { font-size: 12px; font-weight: 600; color: var(--ink); word-break: break-all; }
+    .changes {
+      font-size: 13px;
+      color: var(--muted);
+      margin: 6px 0 12px;
+    }
+    .changes strong { color: var(--ink); }
+    .body-box {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .body-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      background: #f1ede4;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    pre {
+      margin: 0;
+      padding: 14px;
+      background: var(--code-bg);
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .samples { margin-top: 14px; }
+    .samples-head {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .sample-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 8px;
+    }
+    .sample-item {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 6px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: #fff;
+      font-size: 12px;
+    }
+    .sample-item span.var {
+      font-family: ui-monospace, monospace;
+      font-weight: 700;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    .sample-item span.val {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--ink);
+    }
+    .check-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; cursor: pointer; user-select: none; }
+    input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+    .env-block {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 18px;
+      margin-top: 24px;
+    }
+    .env-block h3 { margin: 0 0 8px; font-size: 16px; }
+    a { color: var(--accent); text-decoration: none; font-weight: 600; }
+    a:hover { text-decoration: underline; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>MovieBash — Meta WhatsApp Templates</h1>
+      <p>Verified directly against <code>lib/message-formats.ts</code> and <code>docs/WHATSAPP_TEMPLATES.md</code>. All 7 updated templates have sequential variables (<code>{{1}}</code>…<code>{{N}}</code>), matching sample counts, and dynamic <code>₹</code> sent inside variables (template #5 keeps its static <code>₹500</code> cleaning-fee note).</p>
+    </header>
+
+    <div class="banner">
+      <strong>Meta settings for EVERY template:</strong> Category = <strong>Utility</strong> &nbsp;|&nbsp; Language = <strong>English (en)</strong> &nbsp;|&nbsp; Header = None &nbsp;|&nbsp; Footer = None.<br />
+      Create <strong>only the 7 templates marked "NEW NEEDED"</strong> below (templates #1, #2, #3, #4, #5, #6, #8). Templates #7, #9, and #10 need <strong>no change in Meta</strong>.
+    </div>
+
+    <div class="toolbar">
+      <button class="btn active" data-filter="new">Show only 7 NEW NEEDED</button>
+      <button class="btn" data-filter="all">Show all 10 templates</button>
+      <button class="btn" id="resetChecks">Reset checklist</button>
+      <div class="progress" id="progress">0 / 7 submitted</div>
+    </div>
+
+    <div class="summary">
+      <table>
+        <thead>
+          <tr>
+            <th>Done</th>
+            <th>#</th>
+            <th>Template</th>
+            <th>Status</th>
+            <th>Vars</th>
+            <th>Suggested Meta Name</th>
+            <th>Env Variable</th>
+          </tr>
+        </thead>
+        <tbody id="summaryBody"></tbody>
+      </table>
+    </div>
+
+    <main id="cards"></main>
+
+    <section class="env-block">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;">
+        <h3>After Meta approves: Env variables to update</h3>
+        <button class="btn sm primary" id="copyEnvBtn">Copy all 7 env lines</button>
+      </div>
+      <pre id="envLines"></pre>
+    </section>
+  </div>
+
+  <script>
+    const TEMPLATES = [{"key":"confirmation","num":1,"title":"Booking Confirmed","suggestedName":"booking_confirmation_v4","env":"WHATSAPP_TEMPLATE_CONFIRMATION","status":"new","when":"Booking confirmed (copy also sent to branch team number)","changes":"Added Phone ({{3}}) & Occasion ({{4}}); keeps Age / Anniversary ({{14}})","count":18,"body":"🎟️ *BOOKING CONFIRMED* 🎬\n\nHi {{1}},\n\nThank you for choosing us! Your booking is confirmed. 😊\n\n🎫 *Booking Details*\nTicket No: {{2}}\nPhone: {{3}}\nOccasion: {{4}}\nDate: {{5}}\nTime: {{6}}\nTheatre: {{7}}\nBranch: {{8}}\n\n🎉 *Package Details*\nPackage: {{9}}\nInclusions: {{10}}\nCake: {{11}}\nAdd-ons: {{12}}\nNotes: {{13}}\nAge / Anniversary: {{14}}\n\n💰 *Payment Summary*\nTotal: {{15}}\nAdvance Paid: {{16}}\nBalance Due: {{17}}\n\n🎟️ Ticket: {{18}}\n\nPlease carry a valid ID proof.\nTeam MovieBash 🍿","samples":["Priya","MBEC-01","+919876543210","Birthday","Sat, 12/12/2026","6:30 PM - 8:30 PM","Celebration Theater","Hosa Road, Electronic City","Premium","Decoration, 500 g cake, fog entry","Black Forest","Bouquet","Name on cake: Happy Birthday Priya","25","₹2,999","₹500","₹2,499","https://moviebash.in/ticket/MBEC-01"]},{"key":"reschedule","num":2,"title":"Booking Rescheduled","suggestedName":"booking_reschedule_v4","env":"WHATSAPP_TEMPLATE_RESCHEDULE","status":"new","when":"Booking date or slot changed","changes":"Added Phone ({{3}}) & Occasion ({{4}}); keeps Age / Anniversary ({{13}})","count":17,"body":"🔁 *YOUR BOOKING IS RESCHEDULED* 🎬\n\nHi {{1}},\n\nYour booking has been rescheduled. Here are the new details. 😊\n\n🎫 *Booking Details*\nTicket No: {{2}}\nPhone: {{3}}\nOccasion: {{4}}\nNew Date: {{5}}\nNew Time: {{6}}\nTheatre: {{7}}\nBranch: {{8}}\n\n🎉 *Package Details*\nPackage: {{9}}\nInclusions: {{10}}\nCake: {{11}}\nAdd-ons: {{12}}\nAge / Anniversary: {{13}}\n\n💰 *Payment Summary*\nTotal: {{14}}\nAdvance Paid: {{15}}\nBalance Due: {{16}}\n\n🎟️ Ticket: {{17}}\n\nPlease carry a valid ID proof.\nTeam MovieBash 🍿","samples":["Priya","MBEC-ABC123","+919876543210","Birthday","Sat, 12/12/2026","6:30 PM - 8:30 PM","Celebration Theater","Hosa Road, Electronic City","Premium","Decoration, 500 g cake, fog entry","Black Forest","Bouquet","25","₹2,999","₹500","₹2,499","https://moviebash.in/ticket/MBEC-ABC123"]},{"key":"received","num":3,"title":"Payment to Verify (Customer)","suggestedName":"booking_received_v4","env":"WHATSAPP_TEMPLATE_RECEIVED","status":"new","when":"Guest uploaded payment screenshot","changes":"Added Phone ({{3}}), Occasion ({{4}}) & Age / Anniversary ({{5}})","count":10,"body":"⏳ *PAYMENT TO VERIFY* 🎬\n\nHi {{1}},\n\nWe have received your payment screenshot. 😊\n\n🎫 *Booking Details*\nTicket No: {{2}}\nPhone: {{3}}\nOccasion: {{4}}\nAge / Anniversary: {{5}}\nDate: {{6}}\nTime: {{7}}\nTheatre: {{8}}\nBranch: {{9}}\n\nOur team is verifying your payment. You will receive a confirmation shortly.\n\n🔎 Check Status: {{10}}\n\nTeam MovieBash 🍿","samples":["Priya","MBEC-ABC123","+919876543210","Birthday","25","Sat, 12/12/2026","6:30 PM - 8:30 PM","Celebration Theater","Electronic City","https://moviebash.in/ticket/MBEC-ABC123"]},{"key":"cancellation","num":4,"title":"Booking Cancelled","suggestedName":"booking_cancellation_v4","env":"WHATSAPP_TEMPLATE_CANCELLATION","status":"new","when":"Booking cancelled","changes":"Added Phone ({{3}}), Occasion ({{4}}) & Age / Anniversary ({{5}})","count":9,"body":"❌ *BOOKING CANCELLED*\n\nHi {{1}},\n\nYour booking has been cancelled.\n\nTicket No: {{2}}\nPhone: {{3}}\nOccasion: {{4}}\nAge / Anniversary: {{5}}\nDate: {{6}}\nBranch: {{7}}\n\n💰 *Refund Details*\nPaid Amount: {{8}}\nRefund Amount: {{9}}\nAny refund amount will be sent to you by our team.\n\nFor any help, please call or WhatsApp us on +91 99029 23656.\n\nTeam MovieBash 🍿","samples":["Priya","MBEC-ABC123","+919876543210","Birthday","25","Sat, 12/12/2026","Electronic City","₹500","₹500"]},{"key":"reminder","num":5,"title":"Booking Reminder","suggestedName":"booking_reminder_v4","env":"WHATSAPP_TEMPLATE_REMINDER","status":"new","when":"Automatic 8:30 PM night before + admin button","changes":"Added Phone ({{4}}), Occasion ({{5}}) & Age / Anniversary ({{6}})","count":11,"body":"⏰ *BOOKING REMINDER* 🎬\n\nHi {{1}},\n\nYour celebration with us is {{2}}! 🎉\n\n🎫 *Booking Details*\nTicket No: {{3}}\nPhone: {{4}}\nOccasion: {{5}}\nAge / Anniversary: {{6}}\nTime: {{7}}\nTheatre: {{8}}\nBranch: {{9}}\n\n💰 Balance Due: {{10}}\n\n📋 *Please note*\n• Alcohol, smoking and pets are not allowed.\n• Party poppers and snow sprays are not allowed.\n• Please vacate the theatre by your end time.\n• Damages are charged, and a cleaning fee of up to ₹500 applies if extensive cleaning is needed.\n• OTT: please use your own subscription.\n\nFull terms: {{11}}\n\nPlease carry a valid ID proof.\nFor any help, call or WhatsApp us on +91 99029 23656.\nTeam MovieBash 🍿","samples":["Priya","tomorrow, Sat 12/12/2026","MBEC-01","+919876543210","Birthday","25","6:30 PM - 8:30 PM","Celebration Theater","Electronic City","₹2,499","https://moviebash.in/terms-and-conditions"]},{"key":"admin_alert","num":6,"title":"Payment to Verify (Team Alert)","suggestedName":"admin_payment_alert_v4","env":"WHATSAPP_TEMPLATE_ADMIN_ALERT","status":"new","when":"Team alert: payment screenshot to verify","changes":"Added Age / Anniversary ({{5}}); already had WhatsApp & Occasion","count":10,"body":"🔔 *PAYMENT TO VERIFY*\n\nBooking: {{1}}\n\n👤 *Guest Details*\nName: {{2}}\nWhatsApp: {{3}}\nOccasion: {{4}}\nAge / Anniversary: {{5}}\n\n🎬 *Booking Details*\nWhen: {{6}}\nTheatre: {{7}}\nBranch: {{8}}\nTotal: {{9}}\n\nCheck the screenshot and confirm here: {{10}}\n\nMovieBash Team Alert","samples":["MBEC-ABC123","Priya","+919876543210","Birthday","25","Sat, 12/12/2026 · 6:30 PM - 8:30 PM","Celebration Theater","Electronic City","₹2,999","https://moviebash.in/admin/bookings/12"]},{"key":"enquiry_alert","num":7,"title":"New Enquiry (Team Alert)","suggestedName":"enquiry_alert_utility","env":"WHATSAPP_TEMPLATE_ENQUIRY_ALERT","status":"unchanged","when":"Team alert: new enquiry or unpaid booking","changes":"No change needed — already has Phone & Details (with occasion)","count":5,"body":"📩 *NEW ENQUIRY*\n\nA guest is waiting to hear from the MovieBash team. Here are the details.\n\nName: {{1}}\nPhone: {{2}}\nDetails: {{3}}\nMessage: {{4}}\nBranch: {{5}}\n\nPlease contact them soon.\nMovieBash Team Alert","samples":["Priya","+919876543210","Birthday, 12/12/2026","Do you have a room for 8 people?","Electronic City"]},{"key":"completed","num":8,"title":"Booking Completed (Final Bill)","suggestedName":"booking_completed_v4","env":"WHATSAPP_TEMPLATE_COMPLETED","status":"new","when":"Booking closed: final bill (copy also sent to branch team number)","changes":"Added Phone ({{3}}) & Occasion ({{4}}); keeps Age / Anniversary ({{12}}); split Paid into Advance Paid ({{15}}) & Balance Paid ({{16}})","count":18,"body":"✅ *BOOKING COMPLETED* 🎬\n\nHi {{1}},\n\nThank you for celebrating with us! Here is your final bill. 😊\n\n🎫 *Booking Details*\nTicket No: {{2}}\nPhone: {{3}}\nOccasion: {{4}}\nDate: {{5}}\nTime: {{6}}\nTheatre: {{7}}\nBranch: {{8}}\n\n🎉 *What You Had*\nPackage: {{9}}\nCake: {{10}}\nAdd-ons: {{11}}\nAge / Anniversary: {{12}}\n\n💰 *Final Payment Summary*\nDiscount: {{13}}\nTotal: {{14}}\nAdvance Paid: {{15}}\nBalance Paid: {{16}}\nBalance Due: {{17}}\n\n🎟️ Ticket: {{18}}\n\nWe hope you had a wonderful time. Do visit us again!\nTeam MovieBash 🍿","samples":["Priya","MBEC-01","+919876543210","Birthday","Sat, 12/12/2026","6:30 PM – 8:30 PM","Celebration Theater","Electronic City","Kids Premium (+2 extra person)","White Forest · 1 kg ₹600","Custom cake ₹800, DSLR Photography ₹1,500, Fog entry ×2 ₹600, 1 extra hour(s) ₹1,000","25","₹500","₹5,047","₹500","₹4,547","₹0","https://moviebash.in/ticket/MBEC-01"]},{"key":"daily_report","num":9,"title":"Daily Revenue Report","suggestedName":"daily_revenue_report","env":"WHATSAPP_TEMPLATE_DAILY_REPORT","status":"unchanged","when":"Automatic 3:00 AM daily summary to WHATSAPP_REPORT_NUMBER","changes":"No change needed — aggregate totals only","count":8,"body":"📊 *DAILY REPORT* 🎬\n\nDate: {{1}}\n\n💰 *Money received*\nTotal: {{2}}\nBy payment type: {{3}}\n\n🏢 *By branch*\n{{4}}\n\n🎟️ *Bookings*\n{{5}}\n\n🧾 *Revenue and profit*\nBooking revenue: {{6}}\nExpenses: {{7}}\nNet profit: {{8}}\n\nMovieBash Team Report","samples":["Sat, 19/12/2026","₹18,400","Cash ₹6,400 · UPI ₹12,000","Hosa Road, Electronic City ₹11,200 · 9th Main Road, BTM 1st Stage ₹7,200","9 bookings: 7 closed, 2 not closed yet","₹21,500","₹1,800","₹19,700"]},{"key":"tomorrow_list","num":10,"title":"Tomorrow's Bookings List","suggestedName":"tomorrow_bookings_list","env":"WHATSAPP_TEMPLATE_TOMORROW_LIST","status":"unchanged","when":"Automatic 10:00 PM list to WHATSAPP_REPORT_NUMBER","changes":"No Meta template change needed — phone & occasion are now sent inside {{4}}","count":6,"body":"📅 *TOMORROW'S BOOKINGS* 🎬\n\nDate: {{1}}\nBranch: {{2}}\nBookings: {{3}}\n\n{{4}}\n\n💰 *Branch total*\n{{5}}\n\nAll branches: {{6}}\n\nMovieBash Team Report","samples":["Sun, 20/12/2026","Hosa Road, Electronic City","3","1) 10:00 AM – 12:00 PM, Couple Theater, Ravi, 9876543210, Birthday, Age/Anniv 25, total ₹2,999, balance ₹2,499 · 2) 12:15 PM – 2:15 PM, Celebration Theater, Priya, 9876543211, Anniversary, total ₹3,499, balance ₹2,999","Total ₹6,498 · Advance received ₹1,000 · Balance to collect ₹5,498","5 bookings · Total ₹11,200 · Balance ₹9,000"]}];
+    const STORE_KEY = 'mb_meta_templates_done_v4';
+    let done = {};
+    try { done = JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); } catch {}
+    let filter = 'new';
+
+    const saveDone = () => {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(done)); } catch {}
+    };
+
+    function copyText(text, btn) {
+      const finish = () => {
+        if (!btn) return;
+        const orig = btn.textContent;
+        btn.textContent = 'Copied!';
+        btn.classList.add('copied');
+        setTimeout(() => { btn.textContent = orig; btn.classList.remove('copied'); }, 1400);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(finish).catch(() => fallbackCopy(text, finish));
+      } else {
+        fallbackCopy(text, finish);
+      }
+    }
+
+    function fallbackCopy(text, cb) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch {}
+      document.body.removeChild(ta);
+      cb();
+    }
+
+    const esc = (s) => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+    function render() {
+      const newOnes = TEMPLATES.filter(t => t.status === 'new');
+      const doneCount = newOnes.filter(t => done[t.key]).length;
+      document.getElementById('progress').textContent = doneCount + ' / ' + newOnes.length + ' submitted';
+
+      document.getElementById('summaryBody').innerHTML = TEMPLATES.map(t => {
+        const show = filter === 'all' || t.status === 'new';
+        return '<tr class="' + (show ? '' : 'hidden') + '">' +
+          '<td>' + (t.status === 'new' ? '<input type="checkbox" data-check="' + t.key + '" ' + (done[t.key] ? 'checked' : '') + ' />' : '—') + '</td>' +
+          '<td>' + t.num + '</td>' +
+          '<td><a href="#tpl-' + t.key + '">' + esc(t.title) + '</a></td>' +
+          '<td><span class="badge ' + t.status + '">' + (t.status === 'new' ? 'NEW NEEDED' : 'NO CHANGE') + '</span></td>' +
+          '<td><span class="badge vars">' + t.count + ' vars</span></td>' +
+          '<td><code>' + esc(t.suggestedName) + '</code></td>' +
+          '<td><code>' + esc(t.env) + '</code></td>' +
+          '</tr>';
+      }).join('');
+
+      document.getElementById('cards').innerHTML = TEMPLATES.map(t => {
+        const show = filter === 'all' || t.status === 'new';
+        const samplesHtml = t.samples.map((val, i) =>
+          '<div class="sample-item">' +
+            '<span class="var">{{' + (i + 1) + '}}</span>' +
+            '<span class="val" title="' + esc(val) + '">' + esc(val) + '</span>' +
+            '<button class="btn sm" data-copy-sample="' + t.key + ':' + i + '">Copy</button>' +
+          '</div>'
+        ).join('');
+
+        return '<article id="tpl-' + t.key + '" class="card ' + (done[t.key] ? 'done' : '') + ' ' + (show ? '' : 'hidden') + '">' +
+          '<div class="card-head">' +
+            '<div class="card-title">' +
+              '<span class="badge ' + t.status + '">' + (t.status === 'new' ? 'NEW NEEDED' : 'NO CHANGE') + '</span>' +
+              '<h2>' + t.num + '. ' + esc(t.title) + '</h2>' +
+              '<span class="badge vars">' + t.count + ' variables</span>' +
+            '</div>' +
+            (t.status === 'new'
+              ? '<label class="check-label"><input type="checkbox" data-check="' + t.key + '" ' + (done[t.key] ? 'checked' : '') + ' /> Submitted in Meta</label>'
+              : '') +
+          '</div>' +
+          '<p class="changes"><strong>Sent when:</strong> ' + esc(t.when) + '<br /><strong>What changed:</strong> ' + esc(t.changes) + '</p>' +
+          '<div class="meta-row">' +
+            '<div class="meta-box"><div><label>Template name</label><code>' + esc(t.suggestedName) + '</code></div><button class="btn sm" data-copy-text="' + esc(t.suggestedName) + '">Copy</button></div>' +
+            '<div class="meta-box"><div><label>Env variable</label><code>' + esc(t.env) + '</code></div><button class="btn sm" data-copy-text="' + esc(t.env) + '">Copy</button></div>' +
+            '<div class="meta-box"><div><label>Category / Language</label><code>Utility · English (en)</code></div></div>' +
+          '</div>' +
+          '<div class="body-box">' +
+            '<div class="body-head"><span>Template Body (paste into Meta "Body" field)</span><button class="btn sm primary" data-copy-body="' + t.key + '">Copy Body</button></div>' +
+            '<pre>' + esc(t.body) + '</pre>' +
+          '</div>' +
+          '<div class="samples">' +
+            '<div class="samples-head">Sample values for Meta ({{1}} to {{' + t.count + '}})</div>' +
+            '<div class="sample-grid">' + samplesHtml + '</div>' +
+          '</div>' +
+        '</article>';
+      }).join('');
+
+      document.getElementById('envLines').textContent = newOnes.map(t => t.env + '=' + t.suggestedName).join('\n');
+    }
+
+    document.addEventListener('change', (e) => {
+      const key = e.target.getAttribute && e.target.getAttribute('data-check');
+      if (!key) return;
+      done[key] = e.target.checked;
+      saveDone();
+      render();
+    });
+
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.filter) {
+        filter = btn.dataset.filter;
+        document.querySelectorAll('[data-filter]').forEach(b => b.classList.toggle('active', b === btn));
+        render();
+        return;
+      }
+      if (btn.id === 'resetChecks') {
+        done = {};
+        saveDone();
+        render();
+        return;
+      }
+      if (btn.id === 'copyEnvBtn') {
+        copyText(document.getElementById('envLines').textContent, btn);
+        return;
+      }
+      if (btn.dataset.copyText !== undefined) {
+        copyText(btn.dataset.copyText, btn);
+        return;
+      }
+      if (btn.dataset.copyBody) {
+        const t = TEMPLATES.find(x => x.key === btn.dataset.copyBody);
+        if (t) copyText(t.body, btn);
+        return;
+      }
+      if (btn.dataset.copySample) {
+        const [key, idx] = btn.dataset.copySample.split(':');
+        const t = TEMPLATES.find(x => x.key === key);
+        if (t) copyText(t.samples[Number(idx)], btn);
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>

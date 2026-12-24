@@ -85,8 +85,8 @@ export const GET = route(async (req: Request) => {
   });
 
   // Totals row
-  // Staff do not see revenue totals; the balance of each booking stays.
-  if (rows.length && canSeeRevenue(s.role)) {
+  // Staff and managers do not see multi-day revenue totals in exports; the balance of each booking stays.
+  if (rows.length && s.role === 'admin' && canSeeRevenue(s.role)) {
     const last = ws.rowCount;
     const total = ws.addRow({ ref: 'TOTAL', items: `${rows.length} bookings` });
     for (const key of ['discount', 'total', 'paid', 'balance']) {

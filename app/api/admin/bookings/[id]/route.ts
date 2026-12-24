@@ -43,9 +43,9 @@ export const PUT = route(async (req: Request, { params }: Ctx) => {
 });
 
 const actionSchema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('confirm'), advance: z.coerce.number().int().min(0).optional(), method: z.enum(['upi', 'cash', 'card', 'bank']).optional(), note: z.string().optional().default('') }),
-  z.object({ action: z.literal('payment'), amount: z.coerce.number().int().positive(), method: z.string(), note: z.string().optional().default('') }),
-  z.object({ action: z.literal('payment_edit'), payment_id: z.coerce.number().int().positive(), amount: z.coerce.number().int().positive(), method: z.string(), note: z.string().optional().default('') }),
+  z.object({ action: z.literal('confirm'), advance: z.coerce.number().int().min(0).optional(), method: z.enum(['upi', 'cash']).optional(), note: z.string().optional().default('') }),
+  z.object({ action: z.literal('payment'), amount: z.coerce.number().int().positive(), method: z.enum(['upi', 'cash']), note: z.string().optional().default('') }),
+  z.object({ action: z.literal('payment_edit'), payment_id: z.coerce.number().int().positive(), amount: z.coerce.number().int().positive(), method: z.enum(['upi', 'cash']), note: z.string().optional().default('') }),
   z.object({ action: z.literal('payment_delete'), payment_id: z.coerce.number().int().positive() }),
   z.object({
     action: z.literal('close'),
@@ -56,10 +56,10 @@ const actionSchema = z.discriminatedUnion('action', [
     custom_items: z.array(z.object({ name: z.string().min(1).max(80), price: z.coerce.number().int().min(0).max(1000000), qty: z.coerce.number().int().min(1).max(50) })).max(30),
     discount: z.coerce.number().int().min(0),
     final_amount: z.coerce.number().int().min(0),
-    method: z.string(),
+    method: z.enum(['upi', 'cash']),
     notes: z.string().optional(),
   }),
-  z.object({ action: z.literal('cancel'), reason: z.string().trim().min(2, 'Enter a reason'), refund: z.coerce.number().int().min(0).default(0), refund_method: z.enum(['upi', 'cash', 'card', 'bank']).default('upi') }),
+  z.object({ action: z.literal('cancel'), reason: z.string().trim().min(2, 'Enter a reason'), refund: z.coerce.number().int().min(0).default(0), refund_method: z.enum(['upi', 'cash']).default('upi') }),
   z.object({ action: z.literal('reopen') }),
   z.object({ action: z.literal('delete') }),
   z.object({ action: z.literal('restore') }),

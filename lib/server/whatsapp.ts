@@ -41,7 +41,7 @@ function normalizePhone(phone: string): string {
 
 interface BookingForMessage {
   id: number; ref: string; customer_name: string; phone: string; whatsapp: string; booking_date: string; slot_label: string;
-  theatre_name: string; branch_name: string; branch_message_name?: string; age_number?: string; total: number; amount_paid: number; refund_amount?: number; discount?: number; extra_hour_amount?: number; cake_amount?: number; notes?: string; branch_phone?: string;
+  theatre_name: string; branch_name: string; branch_message_name?: string; age_number?: string; total: number; amount_paid: number; advance_paid?: number | null; refund_amount?: number; discount?: number; extra_hour_amount?: number; cake_amount?: number; notes?: string; branch_phone?: string;
   special_person_name?: string; occasion?: string; package_name?: string; extra_persons?: number; extra_hours?: number;
   cake_name?: string; package_includes?: string[]; items?: BookingItem[];
 }
@@ -99,13 +99,22 @@ const shortList = (list: string[], max: number) => {
   return `${cut > 0 ? text.slice(0, cut) : text.slice(0, Math.max(0, max - MORE.length - 1)).trimEnd()}${MORE}`;
 };
 
+/** Customer phone number as the messages show it ('—' when missing). */
+const phoneText = (b: BookingForMessage) => {
+  const digits = normalizePhone(b.phone || b.whatsapp);
+  return digits.length >= 11 ? `+${digits}` : String(b.phone || b.whatsapp || '').trim() || '—';
+};
+
+/** Event name / occasion (Birthday, Anniversary, Bride to be, etc.) as the messages show it ('—' when blank). */
+const occasionText = (b: BookingForMessage) => String(b.occasion || '').trim().slice(0, 40) || '—';
+
 /** The birthday / anniversary number as the messages show it ('—' when none was given, like the notes and the cake). */
 const ageText = (b: BookingForMessage) => String(b.age_number || '').trim().slice(0, 20) || '—';
 
 /** Booking notes as the confirmation shows them. */
 const notesText = (b: BookingForMessage) => String(b.notes || '').trim().slice(0, 200) || '—';
 
-/** Confirmation / reschedule with the package details (14 variables; the confirmation adds the notes as the 11th). */
+/** Confirmation / reschedule with the package details (14 variables; the confirmation adds phone, occasion, notes and age). */
 function detailedParams(b: BookingForMessage) {
   const [name, ref, date, time, theatre, branch, total, paid, balance, link] = params(b);
   const items = b.items || [];
@@ -120,8 +129,8 @@ function detailedParams(b: BookingForMessage) {
   const includes = [...(b.package_includes || []), ...(entry ? [`Free entry: ${entry}`] : [])];
   const head = [name.slice(0, 40), ref, date, time, theatre, branch, pack];
   const tail = [discount > 0 ? `${total} (after ${inr(discount)} discount)` : total, paid, balance, link];
-  // Room left in the longest layout (the confirmation, which also carries the notes) once everything else is filled in.
-  const room = MESSAGE_LIMIT - fillMessage(MESSAGE_FORMATS.confirmation, [...head, '', cakeText(b), '', notesText(b), ageText(b), ...tail]).length;
+  // Room left in the longest layout (the confirmation, which also carries phone, occasion, notes and age) once everything else is filled in.
+  const room = MESSAGE_LIMIT - fillMessage(MESSAGE_FORMATS.confirmation, [head[0], head[1], phoneText(b), occasionText(b), ...head.slice(2), '', cakeText(b), '', notesText(b), ageText(b), ...tail]).length;
   // Add-ons are what the guest paid for, so they get the room first; the package inclusions (also on the ticket) take the rest.
   const addOns = shortList(extras, Math.max(90, room - 60));
   const inclusions = shortList(includes, Math.max(60, room - addOns.length));
@@ -152,25 +161,57 @@ function completedParams(b: BookingForMessage) {
 function templateLayouts(kind: MessageKind, b: BookingForMessage): string[][] {
   const full = params(b);
   const [name, ref, date, time, theatre, branch, total, , balance, link] = full;
+  const phone = phoneText(b);
+  const occasion = occasionText(b);
+  const age = ageText(b);
   switch (kind) {
     case 'confirmation': {
-      // Booking notes (from the guest or the team) sit after the add-ons; the 14-variable layout is the template approved before.
+      // Newest layout adds phone and occasion after Ticket No (18 variables); older layouts stay as fallbacks for previously approved templates.
       const d = detailedParams(b);
       const notes = notesText(b);
-      return [[...d.slice(0, 10), notes, ageText(b), ...d.slice(10)], [...d.slice(0, 10), notes, ...d.slice(10)], d, full];
+      return [
+        [...d.slice(0, 2), phone, occasion, ...d.slice(2, 10), notes, age, ...d.slice(10)],
+        [...d.slice(0, 10), notes, age, ...d.slice(10)],
+        [...d.slice(0, 10), notes, ...d.slice(10)],
+        d,
+        full,
+      ];
     }
-    case 'completed': { const c = completedParams(b); return [[...c.slice(0, 9), ageText(b), ...c.slice(9)], c]; }
-    case 'reschedule': { const d = detailedParams(b); return [[...d.slice(0, 10), ageText(b), ...d.slice(10)], d, [name, ref, date, time, theatre, branch, link], full]; }
-    case 'received': return [[name, ref, date, time, theatre, branch, link], full];
-    case 'cancellation': return [[name, ref, date, branch, inr(b.amount_paid), inr(b.refund_amount || 0)], [name, ref, date], full];
-    case 'reminder': return [[name, whenText(b.booking_date), ref, time, theatre, branch, balance, termsUrl()], [name, ref, time, theatre, branch, balance], full];
+    case 'completed': {
+      const c = completedParams(b);
+      const totalPaid = Number(b.amount_paid) || 0;
+      const adv = Math.max(0, Math.min(Number(b.advance_paid ?? 0) || 0, totalPaid));
+      const balancePaid = Math.max(0, totalPaid - adv);
+      return [
+        // Newest 18-variable layout splits Paid into Advance Paid and Balance Paid.
+        [...c.slice(0, 2), phone, occasion, ...c.slice(2, 9), age, ...c.slice(9, 11), inr(adv), inr(balancePaid), ...c.slice(12)],
+        // Fallbacks for previously approved templates.
+        [...c.slice(0, 2), phone, occasion, ...c.slice(2, 9), age, ...c.slice(9)],
+        [...c.slice(0, 9), age, ...c.slice(9)],
+        c,
+      ];
+    }
+    case 'reschedule': {
+      const d = detailedParams(b);
+      return [
+        [...d.slice(0, 2), phone, occasion, ...d.slice(2, 10), age, ...d.slice(10)],
+        [...d.slice(0, 10), age, ...d.slice(10)],
+        d,
+        [name, ref, date, time, theatre, branch, link],
+        full,
+      ];
+    }
+    case 'received': return [[name, ref, phone, occasion, age, date, time, theatre, branch, link], [name, ref, date, time, theatre, branch, link]];
+    case 'cancellation': return [[name, ref, phone, occasion, age, date, branch, inr(b.amount_paid), inr(b.refund_amount || 0)], [name, ref, date, branch, inr(b.amount_paid), inr(b.refund_amount || 0)], [name, ref, date], full];
+    case 'reminder': return [[name, whenText(b.booking_date), ref, phone, occasion, age, time, theatre, branch, balance, termsUrl()], [name, whenText(b.booking_date), ref, time, theatre, branch, balance, termsUrl()], [name, ref, time, theatre, branch, balance], full];
     case 'admin_alert': {
       const guest = guestNames(b);
-      const phone = `+${normalizePhone(b.whatsapp || b.phone)}`;
+      const waPhone = `+${normalizePhone(b.whatsapp || b.phone)}`;
       const when = `${date} · ${time}`;
       return [
-        [ref, guest, phone, b.occasion || '—', when, theatre, branch, total, adminBookingUrl(b.id)],
-        [ref, guest, phone, b.occasion || '—', when, `${theatre}, ${branch}`, total, adminBookingUrl(b.id)],
+        [ref, guest, waPhone, occasion, age, when, theatre, branch, total, adminBookingUrl(b.id)],
+        [ref, guest, waPhone, occasion, when, theatre, branch, total, adminBookingUrl(b.id)],
+        [ref, guest, waPhone, occasion, when, `${theatre}, ${branch}`, total, adminBookingUrl(b.id)],
       ];
     }
     default: return [full];

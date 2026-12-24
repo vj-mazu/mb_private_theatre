@@ -44,19 +44,20 @@ export async function dailyReportVars(day: string): Promise<string[]> {
 /** Longest list text (characters) in one message: Meta allows 1024 in all, and the rest of the message takes about 400. */
 const LIST_LIMIT = 560;
 
-interface Row { branch: string; theatre: string; slot_label: string; start: string; name: string; age: string; total: number; paid: number; verify: boolean }
+interface Row { branch: string; theatre: string; slot_label: string; start: string; name: string; phone: string; occasion: string; age: string; total: number; paid: number; verify: boolean }
 
 /** One entry per message to send: a branch's list (split in parts when long) with its totals. */
 export async function tomorrowListMessages(day: string): Promise<{ branch: string; vars: string[] }[]> {
   const [branches, found] = await Promise.all([
     q<{ id: number; name: string; label: string }>("SELECT id, name, COALESCE(NULLIF(message_name,''), name) AS label FROM branches WHERE is_active ORDER BY id"),
     q<any>(`SELECT br.name AS branch, t.name AS theatre, bk.slot_label, COALESCE(NULLIF(bk.slot_start,''), s.start_time) AS start,
-              bk.customer_name, bk.special_person_name, bk.age_number, bk.total, bk.amount_paid, bk.status
+              bk.customer_name, bk.special_person_name, bk.phone, bk.occasion, bk.age_number, bk.total, bk.amount_paid, bk.status
             FROM bookings bk JOIN theatres t ON t.id = bk.theatre_id JOIN branches br ON br.id = bk.branch_id JOIN slots s ON s.id = bk.slot_id
             WHERE bk.booking_date = $1 AND NOT bk.is_deleted AND bk.status IN ('confirmed','payment_review')`, [day]),
   ]);
   const rows: Row[] = found.map((b: any) => ({
-    branch: b.branch, theatre: b.theatre, slot_label: b.slot_label, start: b.start, name: guestNames(b).slice(0, 34), age: String(b.age_number || '').trim().slice(0, 20),
+    branch: b.branch, theatre: b.theatre, slot_label: b.slot_label, start: b.start, name: guestNames(b).slice(0, 34),
+    phone: String(b.phone || '').trim(), occasion: String(b.occasion || '').trim().slice(0, 30), age: String(b.age_number || '').trim().slice(0, 20),
     total: Number(b.total), paid: Number(b.amount_paid), verify: b.status === 'payment_review',
   }));
   const sum = (list: Row[]) => ({ total: list.reduce((a, b) => a + b.total, 0), paid: list.reduce((a, b) => a + b.paid, 0) });
@@ -69,7 +70,7 @@ export async function tomorrowListMessages(day: string): Promise<{ branch: strin
     const mine = rows.filter((r) => r.branch === b.name).sort((x, y) => dayMinutes(x.start) - dayMinutes(y.start) || x.theatre.localeCompare(y.theatre));
     const s = sum(mine);
     const totals = `Total ${inr(s.total)} · Advance received ${inr(s.paid)} · Balance to collect ${inr(s.total - s.paid)}`;
-    const lines = mine.map((r, i) => `${i + 1}) ${r.slot_label}, ${r.theatre}, ${r.name}${r.age ? `, Age/Anniv ${r.age}` : ''}, total ${inr(r.total)}, balance ${inr(r.total - r.paid)}${r.verify ? ', payment to verify' : ''}`);
+    const lines = mine.map((r, i) => `${i + 1}) ${r.slot_label}, ${r.theatre}, ${r.name}${r.phone ? `, ${r.phone}` : ''}${r.occasion ? `, ${r.occasion}` : ''}${r.age ? `, Age/Anniv ${r.age}` : ''}, total ${inr(r.total)}, balance ${inr(r.total - r.paid)}${r.verify ? ', payment to verify' : ''}`);
     // Parts that fit one message (the lines are joined by " · " once WhatsApp has flattened the line breaks).
     const parts: string[][] = [];
     for (const line of lines) {

@@ -27,8 +27,8 @@ function presets() {
 
 export default function RevenuePage() {
   const ranges = useMemo(presets, []);
-  const [preset, setPreset] = useState('This month');
-  const [[from, to], setRange] = useState(ranges['This month']);
+  const [preset, setPreset] = useState('Today');
+  const [[from, to], setRange] = useState(ranges['Today']);
   const [branch, setBranch] = useState('');
   const [branches, setBranches] = useState<any[]>([]);
   const [d, setD] = useState<any>(null);
@@ -40,10 +40,13 @@ export default function RevenuePage() {
   }, [from, to, branch]);
 
   const t = d?.totals;
+  const isManager = d?.role === 'manager';
   const max = Math.max(1, ...(d?.daily || []).map((x: any) => x.revenue));
   const received = (method: string) => (d?.received?.methods || []).find((m: any) => m.label === method)?.amount || 0;
   const money = (n: number) => (n < 0 ? `−${inr(-n)}` : inr(n));
-  const same = from === to;
+  const same = from === to || isManager;
+  const shownFrom = isManager ? (d?.today || todayIST()) : from;
+  const shownTo = isManager ? (d?.today || todayIST()) : to;
   const more = [
     ['Average per booking', t && inr(t.bookings ? Math.round(t.revenue / t.bookings) : 0), 'Revenue ÷ closed bookings'],
     ['Advance · upcoming', d?.advances && inr(d.advances.upcoming), `${d?.advances?.upcoming_count ?? 0} bookings paid advance, not yet closed`],
@@ -55,19 +58,31 @@ export default function RevenuePage() {
 
   return (
     <>
-      <PageHeader title="Revenue" subtitle={`${formatDate(from, { day: '2-digit', month: '2-digit', year: 'numeric' })} – ${formatDate(to, { day: '2-digit', month: '2-digit', year: 'numeric' })}`}
-        actions={<a href={`/api/admin/bookings/export?from=${from}&to=${to}${branch ? `&branch=${branch}` : ''}`}><Button variant="secondary"><Download className="h-4 w-4" />Export Excel</Button></a>} />
+      <PageHeader
+        title={isManager ? "Today's collection" : 'Revenue'}
+        subtitle={isManager
+          ? formatDate(shownFrom, { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })
+          : `${formatDate(shownFrom, { day: '2-digit', month: '2-digit', year: 'numeric' })} – ${formatDate(shownTo, { day: '2-digit', month: '2-digit', year: 'numeric' })}`}
+        actions={!isManager && d && !d.error
+          ? <a href={`/api/admin/bookings/export?from=${from}&to=${to}${branch ? `&branch=${branch}` : ''}`}><Button variant="secondary"><Download className="h-4 w-4" />Export Excel</Button></a>
+          : undefined}
+      />
 
       <div className="card mb-6 flex flex-wrap items-center gap-2 p-3">
-        {Object.keys(ranges).map((k) => (
-          <button key={k} onClick={() => { setPreset(k); setRange(ranges[k]); }}
-            className={cn('rounded-lg px-3 py-2.5 text-sm font-medium sm:py-1.5 transition-colors', preset === k ? 'bg-navy text-cream' : 'text-navy-soft hover:bg-cream-deep')}>{k}</button>
-        ))}
-        <div className="flex flex-wrap items-center gap-2">
-          <DateInput className="h-9 w-auto" value={from} onChange={(e) => { setPreset(''); setRange([e.target.value, to]); }} />
-          <span className="text-sm text-navy-soft">to</span>
-          <DateInput className="h-9 w-auto" value={to} onChange={(e) => { setPreset(''); setRange([from, e.target.value]); }} />
-        </div>
+        {!isManager && d && !d.error && (
+          <>
+            {Object.keys(ranges).map((k) => (
+              <button key={k} onClick={() => { setPreset(k); setRange(ranges[k]); }}
+                className={cn('rounded-lg px-3 py-2.5 text-sm font-medium sm:py-1.5 transition-colors', preset === k ? 'bg-navy text-cream' : 'text-navy-soft hover:bg-cream-deep')}>{k}</button>
+            ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <DateInput className="h-9 w-auto" value={from} onChange={(e) => { setPreset(''); setRange([e.target.value, to]); }} />
+              <span className="text-sm text-navy-soft">to</span>
+              <DateInput className="h-9 w-auto" value={to} onChange={(e) => { setPreset(''); setRange([from, e.target.value]); }} />
+            </div>
+          </>
+        )}
+        {isManager && <span className="px-2 text-sm font-medium text-navy-soft">Showing today&apos;s collection only</span>}
         <Select className="h-9 w-auto sm:ml-auto" value={branch} onChange={(e) => setBranch(e.target.value)}>
           <option value="">All branches</option>
           {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -76,19 +91,32 @@ export default function RevenuePage() {
 
       {d?.error ? <p className="text-sm text-red-600">{d.error}</p> : (
       <>
-      {/* Eight plain cards, two rows. */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Cash" value={d && inr(received('cash'))} />
-        <Stat label="UPI" value={d && inr(received('upi'))} />
-        <Stat label="Card / Bank" value={d && inr(received('card') + received('bank'))} />
-        <Stat big label="Total received" value={d && inr(d.received?.total || 0)} />
-        <Stat label="Total expenses" value={d && inr(d.expenses || 0)} />
-        <Stat label="Revenue" value={t && inr(t.revenue)} />
-        <Stat label="Bookings registered" value={d?.registered} />
-        <Stat label="Bookings completed" value={t?.bookings} />
-      </div>
+      {/* Eight plain cards, two rows (Cash + UPI only; no Card / Bank). */}
+      {isManager ? (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat big label="Revenue" value={t && inr(t.revenue)} />
+          <Stat label="Revenue after exp" value={d && money(d.net || 0)} />
+          <Stat label="Today's bookings" value={d?.registered} />
+          <Stat label="Cash" value={d && inr(received('cash'))} />
+          <Stat label="UPI" value={d && inr(received('upi'))} />
+          <Stat label="Today expenses" value={d && inr(d.expenses || 0)} />
+          <Stat label="Advance (today's open bookings)" value={d?.advances && `${d.advances.upcoming_count ?? 0} (${inr(d.advances.upcoming || 0)})`} />
+          <Stat label="Total received" value={d && inr(d.received?.total || 0)} />
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat label="Cash" value={d && inr(received('cash'))} />
+          <Stat label="UPI" value={d && inr(received('upi'))} />
+          <Stat big label="Total received" value={d && inr(d.received?.total || 0)} />
+          <Stat label="Revenue" value={t && inr(t.revenue)} />
+          <Stat label="Total expenses" value={d && inr(d.expenses || 0)} />
+          <Stat label="Revenue after exp" value={d && money(d.net || 0)} />
+          <Stat label="Bookings registered" value={d?.registered} />
+          <Stat label="Bookings completed" value={t?.bookings} />
+        </div>
+      )}
       <p className="mt-3 text-xs leading-relaxed text-navy-soft">
-        <b>Total received</b> = cash + UPI + card + bank taken on {same ? 'this day' : 'these days'} (advances included, refunds taken out), by the day the money came in.{' '}
+        <b>Total received</b> = cash + UPI taken on {same ? 'this day' : 'these days'} (advances included, refunds taken out), by the day the money came in.{' '}
         <b>Revenue</b> = bookings completed on {same ? 'this day' : 'these dates'}, plus advance kept from cancelled ones. An advance for a later date is in Total received, not yet in Revenue.
         {d && <> <b>Net profit</b> (revenue − expenses): <b>{money(d.net || 0)}</b></>}
       </p>
@@ -108,7 +136,7 @@ export default function RevenuePage() {
         </>
       )}
 
-      {!same && (d?.daily?.length || 0) > 1 && (
+      {!isManager && !same && (d?.daily?.length || 0) > 1 && (
         <section className="card mt-7 p-5">
           <h2 className="font-sans text-sm font-bold">Booking revenue by day</h2>
           <div className="mt-6 flex h-40 items-end gap-1 overflow-x-auto">
@@ -125,6 +153,7 @@ export default function RevenuePage() {
         </section>
       )}
 
+      {!isManager && (
       <details className="card mt-7 p-5">
         <summary className="cursor-pointer font-sans text-sm font-bold">More details <span className="ml-1 font-normal text-navy-soft">(advances, cancellations, add-ons, by theatre, package and source)</span></summary>
         <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
@@ -149,6 +178,7 @@ export default function RevenuePage() {
           </section>
         </div>
       </details>
+      )}
       </>
       )}
     </>
