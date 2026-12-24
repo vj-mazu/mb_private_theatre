@@ -104,6 +104,6 @@ printf '\n\033[1;32mMovie Bash is running\033[0m\n'
 echo "  Website : https://${DOMAIN}"
 echo "  Admin   : https://${DOMAIN}/admin/login"
 echo "  Login   : ${ADMIN_USERNAME} / ${ADMIN_PASSWORD}"
-echo "            (this login always comes from .env: to change it, edit ADMIN_PASSWORD in .env, then run bash deploy/update.sh)"
+echo "            (change it later in Admin -> Staff; restarts keep it. Forgot it? add ADMIN_PASSWORD_RESET=1 to .env, run bash deploy/update.sh, then remove that line)"
 echo "  Webhook : https://${DOMAIN}/api/whatsapp/webhook   verify token: ${WHATSAPP_VERIFY_TOKEN:-not set}"
 echo "  Logs    : docker compose logs -f app"

@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Plus, Trash2 } from 'lucide-react';
-import { Button, Field, Input, Modal, Select, Textarea, api, cn, useToast } from '@/components/ui';
+import { Button, Field, Input, Modal, Textarea, api, cn, useConfirm, useToast } from '@/components/ui';
 import { STAFF_MAX_GUESTS, Stepper, TierSelect } from './BookingForm';
-import { PAYMENT_METHODS, addonForBranch, forBranch, addonItem, cakeCharge, computeQuote, includedGuests, packageBase, inr, kgLabel, priceTiers, shortPackagePrice, shortSlotDiscount, customExtraHours } from '@/lib/booking-rules';
+import { addonForBranch, forBranch, addonItem, cakeCharge, computeQuote, includedGuests, packageBase, inr, kgLabel, priceTiers, shortPackagePrice, shortSlotDiscount, customExtraHours } from '@/lib/booking-rules';
 
 type Custom = { name: string; price: number | ''; qty: number };
 
@@ -16,6 +16,7 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
   open: boolean; onClose: () => void; booking: any; input: any; onDone: () => void;
 }) {
   const toast = useToast();
+  const ask = useConfirm();
   const [cat, setCat] = useState<any>(null);
   const [packageId, setPackageId] = useState<number | null>(null);
   const [guests, setGuests] = useState(2);
@@ -24,8 +25,9 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
   const [selected, setSelected] = useState<{ addon_id: number; qty: number }[]>([]);
   const [customs, setCustoms] = useState<Custom[]>([]);
   const [discount, setDiscount] = useState(0);
-  const [amount, setAmount] = useState('');
-  const [method, setMethod] = useState('cash');
+  // The final payment, by how it was paid: fill one box or both (half UPI, half cash).
+  const [upi, setUpi] = useState('');
+  const [cash, setCash] = useState('');
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -78,22 +80,37 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
   }) : null;
   const total = quote?.total ?? booking.total;
   const balance = total - booking.amount_paid; // what the customer still owes on the new total
-  const collecting = Math.max(0, Number(amount) || 0);
+  const collecting = (Number(upi) || 0) + (Number(cash) || 0);
   const leftAfter = balance - collecting;
 
-  useEffect(() => { if (open) setAmount(String(Math.max(0, balance))); }, [open, balance]);
+  // Most guests pay the balance by UPI, so it starts there; move it to Cash (or split it) as needed.
+  // When the bill changes (an add-on, a discount), UPI follows it; a cash amount already typed is kept.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (!open) { wasOpen.current = false; return; }
+    const keptCash = wasOpen.current ? Number(cash) || 0 : 0; // a newly opened popup starts with all of it on UPI
+    if (!wasOpen.current) setCash('');
+    wasOpen.current = true;
+    setUpi(String(Math.max(0, balance - keptCash)));
+  }, [open, balance]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function qty(id: number, n: number) {
     setSelected((s) => (n > 0 ? [...s.filter((a) => a.addon_id !== id), { addon_id: id, qty: n }] : s.filter((a) => a.addon_id !== id)));
   }
 
   async function submit() {
+    // More than the balance is usually the same money typed in both boxes: ask before saving it.
+    if (collecting > Math.max(0, balance) && !(await ask({
+      title: 'More than the balance?',
+      message: `You are recording ${inr(collecting)} but the balance is ${inr(Math.max(0, balance))}. Save it anyway?`,
+      confirmLabel: 'Save anyway',
+    }))) return;
     setBusy(true);
     try {
       await api(`/api/admin/bookings/${booking.id}`, {
         method: 'POST',
         json: {
-          action: 'close', package_id: packageId, guests, extra_hours: extraHours, addons: selected, discount, final_amount: Number(amount) || 0, method, notes,
+          action: 'close', package_id: packageId, guests, extra_hours: extraHours, addons: selected, discount, final_upi: Number(upi) || 0, final_cash: Number(cash) || 0, notes,
           custom_items: customItems.map(({ name, price, qty: q }) => ({ name, price, qty: q })),
         },
       });
@@ -178,8 +195,22 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
             {discount > 0 && <button type="button" onClick={() => setDiscount(0)} className="rounded-lg px-2 py-1 text-xs text-red-600 hover:bg-red-50">Clear</button>}
           </span>
         </Field>
-        <Field label="Amount collected now (₹)" hint={`Balance to collect: ${inr(Math.max(0, balance))}`}><Input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} /></Field>
-        <Field label="Payment type"><Select value={method} onChange={(e) => setMethod(e.target.value)}>{PAYMENT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</Select></Field>
+        <Field label="Amount collected from UPI (₹)" hint={`Balance to collect: ${inr(Math.max(0, balance))}`}>
+          <Input inputMode="numeric" placeholder="0" value={upi} onChange={(e) => setUpi(e.target.value.replace(/\D/g, ''))} />
+        </Field>
+        <Field label="Amount collected from Cash (₹)" hint="Fill both if the guest paid part UPI, part cash">
+          <Input inputMode="numeric" placeholder="0" value={cash} onChange={(e) => {
+            // Typing a cash amount takes it off the UPI box, so the same money is not counted twice. UPI can still be changed.
+            const v = e.target.value.replace(/\D/g, '');
+            setCash(v);
+            setUpi(String(Math.max(0, Math.max(0, balance) - (Number(v) || 0))));
+          }} />
+        </Field>
+        <p className={cn('rounded-lg px-3 py-2 text-xs font-medium sm:col-span-3', collecting > Math.max(0, balance) ? 'bg-red-50 text-red-700 ring-1 ring-red-200' : 'bg-cream text-navy-soft')}>
+          Collecting {inr(collecting)} of {inr(Math.max(0, balance))} balance
+          {(Number(upi) || 0) > 0 && (Number(cash) || 0) > 0 ? ` (UPI ${inr(Number(upi))} + Cash ${inr(Number(cash))})` : ''}
+          {collecting > Math.max(0, balance) ? ` · ${inr(collecting - Math.max(0, balance))} more than the balance: check the amounts` : ''}
+        </p>
         <Field label="Completion notes" className="sm:col-span-3"><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       </div>
 

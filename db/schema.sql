@@ -441,3 +441,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS bookings_slot_unique
 ALTER TABLE branches ADD COLUMN IF NOT EXISTS message_name TEXT NOT NULL DEFAULT '';
 UPDATE branches SET message_name = 'Hosa Road, Electronic City' WHERE message_name = '' AND name = 'Electronic City';
 UPDATE branches SET message_name = '9th Main Road, BTM 1st Stage' WHERE message_name = '' AND name = 'BTM 1st Stage';
+
+-- What each payment was for (Dec 2026): 'advance' = taken before the booking was completed (the first advance and any
+-- "Add payment" before the day), 'final' = taken when the booking was completed (or added after it). The Revenue tab splits
+-- money received by it. Older payments are labelled once here; a payment saved without a label is labelled on the next start.
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT '';
+UPDATE payments p SET kind = CASE
+    WHEN p.note = 'Final payment on completion' OR (bk.closed_at IS NOT NULL AND p.created_at >= bk.closed_at) THEN 'final'
+    ELSE 'advance' END
+  FROM bookings bk WHERE bk.id = p.booking_id AND p.kind = '';

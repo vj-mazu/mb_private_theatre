@@ -44,10 +44,16 @@ export default function RevenuePage() {
   const max = Math.max(1, ...(d?.daily || []).map((x: any) => x.revenue));
   const received = (method: string) => (d?.received?.methods || []).find((m: any) => m.label === method)?.amount || 0;
   const money = (n: number) => (n < 0 ? `−${inr(-n)}` : inr(n));
+  const c = d?.collected;
+  const split = (x: { upi: number; cash: number }) => `UPI ${inr(x.upi)} · Cash ${inr(x.cash)}`;
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const same = from === to || isManager;
   const shownFrom = isManager ? (d?.today || todayIST()) : from;
   const shownTo = isManager ? (d?.today || todayIST()) : to;
+  const isToday = isManager || (from === to && from === (d?.today || todayIST()));
   const more = [
+    ['Completed bookings revenue', t && inr(t.revenue), `${t?.bookings ?? 0} bookings dated in these days and completed, plus advance kept from cancellations`],
+    ['Bookings registered', d?.registered, 'Bookings made for these dates (not cancelled)'],
     ['Average per booking', t && inr(t.bookings ? Math.round(t.revenue / t.bookings) : 0), 'Revenue ÷ closed bookings'],
     ['Advance · upcoming', d?.advances && inr(d.advances.upcoming), `${d?.advances?.upcoming_count ?? 0} bookings paid advance, not yet closed`],
     ['Advance · guest did not come', d?.advances && inr(d.advances.no_show), `${d?.advances?.no_show_count ?? 0} past bookings never closed — not in revenue`],
@@ -91,47 +97,35 @@ export default function RevenuePage() {
 
       {d?.error ? <p className="text-sm text-red-600">{d.error}</p> : (
       <>
-      {/* Eight plain cards, two rows (Cash + UPI only; no Card / Bank). */}
-      {isManager ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat big label="Revenue" value={t && inr(t.revenue)} />
-          <Stat label="Revenue after exp" value={d && money(d.net || 0)} />
-          <Stat label="Today's bookings" value={d?.registered} />
-          <Stat label="Cash" value={d && inr(received('cash'))} />
-          <Stat label="UPI" value={d && inr(received('upi'))} />
-          <Stat label="Today expenses" value={d && inr(d.expenses || 0)} />
-          <Stat label="Advance (today's open bookings)" value={d?.advances && `${d.advances.upcoming_count ?? 0} (${inr(d.advances.upcoming || 0)})`} />
-          <Stat label="Total received" value={d && inr(d.received?.total || 0)} />
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Cash" value={d && inr(received('cash'))} />
-          <Stat label="UPI" value={d && inr(received('upi'))} />
-          <Stat big label="Total received" value={d && inr(d.received?.total || 0)} />
-          <Stat label="Revenue" value={t && inr(t.revenue)} />
-          <Stat label="Total expenses" value={d && inr(d.expenses || 0)} />
-          <Stat label="Revenue after exp" value={d && money(d.net || 0)} />
-          <Stat label="Bookings registered" value={d?.registered} />
-          <Stat label="Bookings completed" value={t?.bookings} />
-        </div>
-      )}
+      {/* The same eight cards for admins and managers: money received, split by how it was paid and what it was for. */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="UPI received" value={d && inr(received('upi'))} hint="All UPI money in" />
+        <Stat label="Cash received" value={d && inr(received('cash'))} hint="All cash in" />
+        <Stat label={isToday ? 'Today expenses' : 'Expenses'} value={d && inr(d.expenses || 0)} hint="Money spent" />
+        <Stat label="Completed bookings collected" value={c && inr(c.completed.total)}
+          hint={c && `${plural(c.completed.bookings, 'booking')} completed · ${split(c.completed)}`} />
+        <Stat label="Advance bookings collected" value={c && inr(c.advance.total)}
+          hint={c && `${plural(c.advance.bookings, 'booking')}, any date · ${split(c.advance)}`} />
+        <Stat label="Website booking received" value={c && inr(c.website.total)}
+          hint={c && `${plural(c.website.bookings, 'booking')} · ${split(c.website)}`} />
+        <Stat big label={isToday ? 'Total revenue today' : 'Total revenue'} value={d && inr(d.received?.total || 0)}
+          hint={c && (c.refunds.total ? `After ${inr(c.refunds.total)} refunded` : 'Advance + completed + website')} />
+        <Stat label="Revenue after expenses" value={d && money(d.netReceived ?? 0)} hint="Total revenue − expenses" />
+      </div>
       <p className="mt-3 text-xs leading-relaxed text-navy-soft">
-        <b>Total received</b> = cash + UPI taken on {same ? 'this day' : 'these days'} (advances included, refunds taken out), by the day the money came in.{' '}
-        <b>Revenue</b> = bookings completed on {same ? 'this day' : 'these dates'}, plus advance kept from cancelled ones. An advance for a later date is in Total received, not yet in Revenue.
-        {d && <> <b>Net profit</b> (revenue − expenses): <b>{money(d.net || 0)}</b></>}
+        Money is counted on the day it came in. <b>Advance</b> = paid before the booking was completed, for any booking date
+        (a website booking&apos;s advance is under <b>Website</b>). <b>Completed</b> = paid when the booking was completed.
+        A guest who paid half by UPI and half in cash is in both UPI and Cash. <b>Total revenue</b> = UPI + Cash = Advance + Completed + Website{c?.refunds.total ? ' − refunds' : ''}.
       </p>
 
       {!branch && branches.length > 1 && (
         <>
           <h2 className="mb-2 mt-7 font-sans text-sm font-bold">By branch</h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            {branches.map((b: any) => {
-              const closed = (d?.byBranch || []).find((x: any) => x.label === b.name);
-              return (
-                <Stat key={b.id} label={b.name} value={d && inr((d.receivedByBranch || []).find((x: any) => x.label === b.name)?.amount || 0)}
-                  hint={`received · ${closed?.bookings ?? 0} completed · revenue ${inr(closed?.revenue ?? 0)}`} />
-              );
-            })}
+            {branches.map((b: any) => (
+              <Stat key={b.id} label={b.name} value={d && inr((d.receivedByBranch || []).find((x: any) => x.label === b.name)?.amount || 0)}
+                hint="total revenue" />
+            ))}
           </div>
         </>
       )}

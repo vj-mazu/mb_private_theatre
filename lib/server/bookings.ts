@@ -6,7 +6,7 @@ import { getSettings } from './catalog';
 import { invalidateContent } from './cache';
 import { reserveTime, reserveCustomTime } from './occupancy';
 import { sendConfirmation, sendWhatsApp, teamNumber } from './whatsapp';
-import { MAX_EXTRA_HOURS, customExtraHours, shortPackagePrice, shortSlotDiscount, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, isValidPhone, cakeCharge, kgLabel, normalizeKg, CAKE_MAX_KG, CAKE_MIN_KG, computeQuote, couponDiscount, isSlotExpired, slotLabel, todayIST, type BookingItem, addMonths, isRealDate } from '../booking-rules';
+import { MAX_EXTRA_HOURS, customExtraHours, shortPackagePrice, shortSlotDiscount, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, isValidPhone, cakeCharge, kgLabel, normalizeKg, CAKE_MAX_KG, CAKE_MIN_KG, computeQuote, couponDiscount, isSlotExpired, slotLabel, todayIST, type BookingItem, addMonths, isRealDate, inr } from '../booking-rules';
 
 export class BookingError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -52,8 +52,11 @@ const bookingInput = z.object({
   coupon_code: z.string().trim().toUpperCase().max(30).optional().default(''),
   discount: z.coerce.number().int().min(0).optional().default(0), // staff only
   source: z.enum(['website', 'whatsapp', 'phone', 'walkin', 'instagram', 'other']).optional().default('website'),
-  advance: z.coerce.number().int().min(0).optional().default(0), // staff only
+  advance: z.coerce.number().int().min(0).optional().default(0), // staff only (older single-amount form)
   payment_method: z.enum(['upi', 'cash']).optional().default('upi'),
+  // Staff only: the advance split by how it was paid. When either is given, these replace advance + payment_method.
+  advance_upi: z.coerce.number().int().min(0).optional(),
+  advance_cash: z.coerce.number().int().min(0).optional(),
   notes: z.string().trim().max(1000).optional().default(''),
 });
 type BookingInput = z.infer<typeof bookingInput>;
@@ -287,9 +290,15 @@ export async function createBooking(raw: unknown, actor: Actor) {
       assertSlotOpen(input.booking_date, time!.start, settings.booking.slot_cutoff_minutes, actor);
 
       const isStaff = actor.kind === 'staff';
+      // The advance, one payment per way it was paid (half UPI, half cash = two payments).
+      const split = input.advance_upi !== undefined || input.advance_cash !== undefined;
+      const parts: [string, number][] = !isStaff ? []
+        : split ? [['upi', input.advance_upi || 0], ['cash', input.advance_cash || 0]]
+          : [[input.payment_method, Math.min(input.advance, p.quote.total)]];
+      const advance = parts.reduce((a, [, n]) => a + n, 0);
       // Team bookings need an advance of at least ₹1 (unless a full discount brought the total to ₹0).
-      if (isStaff && p.quote.total >= 1 && input.advance < 1) throw new BookingError('Enter the advance received (at least ₹1)');
-      const advance = isStaff ? Math.min(input.advance, p.quote.total) : 0;
+      if (isStaff && p.quote.total >= 1 && advance < 1) throw new BookingError('Enter the advance received (at least ₹1)');
+      if (split && advance > p.quote.total) throw new BookingError(`The advance (${inr(advance)}) is more than the booking total (${inr(p.quote.total)})`);
       const status = isStaff ? 'confirmed' : 'awaiting_payment';
       const holdExpires = isStaff ? null : new Date(Date.now() + settings.booking.hold_minutes * 60_000);
 
@@ -312,9 +321,11 @@ export async function createBooking(raw: unknown, actor: Actor) {
       await q('UPDATE bookings SET cake_kg=$2, package_includes=$3, extra_hours=$4, extra_hour_amount=$5, slot_start=$6, slot_end=$7, short_slot=$8, short_discount=$9, age_number=$10, custom_time=$11 WHERE id=$1',
         [row.id, normalizeKg(input.cake_kg), JSON.stringify(p.packageIncludes), p.quote.extraHours, p.quote.extraHourAmount, time!.start, time!.end, time!.short, shortDiscount, input.age_number, !!custom], c);
 
-      if (advance > 0) {
-        await q('INSERT INTO payments (booking_id, amount, method, note, recorded_by) VALUES ($1,$2,$3,$4,$5)',
-          [row.id, advance, input.payment_method, 'Advance', actorName(actor)], c);
+      for (const [method, amount] of parts) {
+        if (amount > 0) {
+          await q("INSERT INTO payments (booking_id, amount, method, note, recorded_by, kind) VALUES ($1,$2,$3,$4,$5,'advance')",
+            [row.id, amount, method, 'Advance', actorName(actor)], c);
+        }
       }
       if (p.couponCode) {
         const inc = await one('UPDATE coupons SET used_count = used_count + 1 WHERE code=$1 AND (usage_limit IS NULL OR used_count < usage_limit) RETURNING code', [p.couponCode], c);
@@ -433,7 +444,8 @@ export async function getBooking(where: { id?: number; ref?: string }) {
     `SELECT bk.*, t.name AS theatre_name, t.image_url AS theatre_image, br.name AS branch_name, COALESCE(NULLIF(br.message_name,''), br.name) AS branch_message_name, br.address AS branch_address,
             br.map_url, br.phone AS branch_phone, br.visit_notes AS branch_notes,
             (SELECT method FROM payments WHERE booking_id = bk.id ORDER BY created_at DESC LIMIT 1) AS payment_method,
-            (SELECT amount FROM payments WHERE booking_id = bk.id ORDER BY created_at ASC, id ASC LIMIT 1) AS advance_paid
+            -- Every payment taken before the booking was completed (a split advance is two payments).
+            (SELECT COALESCE(sum(amount), 0) FROM payments WHERE booking_id = bk.id AND kind <> 'final') AS advance_paid
      FROM bookings bk JOIN theatres t ON t.id=bk.theatre_id JOIN branches br ON br.id=bk.branch_id
      WHERE ${where.id ? 'bk.id=$1' : 'bk.ref=$1'}`, [where.id ?? where.ref]);
   return row;
@@ -462,14 +474,36 @@ export function bookingToInput(b: any): BookingInput {
   };
 }
 
-export async function addPayment(bookingId: number, amount: number, method: string, note: string, by: string) {
-  if (!Number.isFinite(amount) || amount <= 0) throw new BookingError('Enter a valid amount');
-  if (method !== 'upi' && method !== 'cash') throw new BookingError('Payment method must be UPI or Cash');
+/** One payment: how much and how it was paid. */
+export type PaymentPart = { method: string; amount: number };
+
+/**
+ * Records one payment. `kind` says what it was for: 'final' when the booking is being completed; otherwise it is an
+ * 'advance' while the booking is still open, and 'final' once the booking was completed.
+ */
+export async function addPayment(bookingId: number, amount: number, method: string, note: string, by: string, kind?: 'advance' | 'final') {
+  await addPayments(bookingId, [{ method, amount }], note, by, kind);
+}
+
+/** Records the payment parts given (e.g. half UPI and half cash) together: all of them are saved, or none. Zero parts are skipped. */
+export async function addPayments(bookingId: number, parts: PaymentPart[], note: string, by: string, kind?: 'advance' | 'final') {
+  const given = parts.filter((x) => x.amount !== 0);
+  if (!given.length) throw new BookingError('Enter the amount received');
+  for (const x of given) {
+    if (!Number.isFinite(x.amount) || x.amount <= 0) throw new BookingError('Enter a valid amount');
+    if (x.method !== 'upi' && x.method !== 'cash') throw new BookingError('Payment method must be UPI or Cash');
+  }
+  const total = given.reduce((a, x) => a + Math.round(x.amount), 0);
   await tx(async (c) => {
-    await q('INSERT INTO payments (booking_id, amount, method, note, recorded_by) VALUES ($1,$2,$3,$4,$5)', [bookingId, Math.round(amount), method, note, by], c);
-    await q('UPDATE bookings SET amount_paid = amount_paid + $2, updated_at=now() WHERE id=$1', [bookingId, Math.round(amount)], c);
+    const b = await one<any>('SELECT status FROM bookings WHERE id=$1 FOR UPDATE', [bookingId], c);
+    if (!b) throw new BookingError('Booking not found', 404);
+    const k = kind ?? (b.status === 'completed' ? 'final' : 'advance');
+    for (const x of given) {
+      await q('INSERT INTO payments (booking_id, amount, method, note, recorded_by, kind) VALUES ($1,$2,$3,$4,$5,$6)', [bookingId, Math.round(x.amount), x.method, note, by, k], c);
+    }
+    await q('UPDATE bookings SET amount_paid = amount_paid + $2, updated_at=now() WHERE id=$1', [bookingId, total], c);
   });
-  await recordEvent(bookingId, by, 'payment_added', { amount, method, note });
+  for (const x of given) await recordEvent(bookingId, by, 'payment_added', { amount: Math.round(x.amount), method: x.method, note });
 }
 
 /**

@@ -34,6 +34,8 @@ export const GET = route(async (req: Request) => {
       byBranch: report.byBranch,
       expenses: report.expenses,
       net: report.net,
+      collected: report.collected,
+      netReceived: report.netReceived,
     });
   }
   return ok({ role: s.role, today, ...report });

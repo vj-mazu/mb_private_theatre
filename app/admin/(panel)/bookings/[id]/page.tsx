@@ -161,8 +161,8 @@ export default function BookingDetail({ params }: { params: { id: string } }) {
       </div>
 
       <PaymentModal open={modal === 'advance'} onClose={() => setModal('')} busy={busy} title="Advance received" hint="Amount the guest paid to confirm the slot"
-        initial={{ amount: d.advanceDefault || 500, method: 'upi', note: '' }}
-        onSubmit={(p) => act({ action: 'confirm', advance: p.amount, method: p.method, note: p.note }, 'Booking confirmed')} />
+        initial={{ amount: Math.min(d.advanceDefault || 500, Math.max(0, b.total - b.amount_paid)), method: 'upi', note: '' }} split limit={Math.max(0, b.total - b.amount_paid)}
+        onSubmit={(p) => act({ action: 'confirm', upi: p.upi || 0, cash: p.cash || 0, note: p.note }, 'Booking confirmed')} />
       <CancelModal open={modal === 'cancel'} onClose={() => setModal('')} busy={busy} paid={b.amount_paid}
         suggested={policyRefund(String(b.booking_date).slice(0, 10), b.slot_label, b.amount_paid)}
         onSubmit={(reason, refund, refund_method) => act({ action: 'cancel', reason, refund, refund_method }, 'Booking cancelled')} />

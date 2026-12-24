@@ -121,7 +121,8 @@ expired payment holds, cancellations and revenue. The booking tests use a separa
 | `DOMAIN`, `NEXT_PUBLIC_APP_URL` | yes | Your domain and site URL (used for HTTPS, ticket links, SEO) |
 | `JWT_SECRET` | yes | Signs admin logins: a long random string |
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | yes | Database name and credentials |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | yes | The main admin login. Set again on every start, so change the password here (10+ characters), then run `bash deploy/update.sh` |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | yes | The main admin login (password 10+ characters), created on the first start. Later starts keep the password changed in Admin → Staff |
+| `ADMIN_PASSWORD_RESET` | no | `1` for one start puts the admin password back to `ADMIN_PASSWORD` (if it was forgotten). Remove it afterwards |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | optional | Meta WhatsApp Cloud API: automatic messages |
 | `WHATSAPP_TEMPLATE_*` | optional | Approved template names, for messages outside the 24-hour chat window |
 | `WHATSAPP_ADMIN_NUMBER` | recommended | Fallback team WhatsApp (e.g. `919902923656`). Team alerts (payment screenshot uploaded, enquiry, copy of confirmation and final bill) go to the **branch's phone** from Admin → Catalog → Branches; this number is used only when a branch has no phone |

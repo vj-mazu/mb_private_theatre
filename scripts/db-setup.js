@@ -147,14 +147,15 @@ async function seedFromFile(client, file) {
 }
 
 /**
- * ADMIN_USERNAME + ADMIN_PASSWORD (10+ characters) are the source of truth for that one admin login:
- * on every setup run (every deploy / container start) it is created, or its password reset to the value set
- * in the hosting environment. Other users, and passwords changed for other accounts, are untouched.
- * Returns true when it applied the login.
+ * ADMIN_USERNAME + ADMIN_PASSWORD (10+ characters) create the main admin login the first time (every deploy / container start
+ * checks it). Once that login exists its password is NOT reset on later starts, so a password changed in Admin -> Staff stays
+ * changed. To force the .env password back (e.g. it was forgotten), set ADMIN_PASSWORD_RESET=1 for one start, then remove it.
+ * The login is always kept an active admin. Other users are untouched. Returns true when the login is ready.
  */
 async function syncEnvAdmin(client) {
   const username = (process.env.ADMIN_USERNAME || '').trim().toLowerCase();
   const password = process.env.ADMIN_PASSWORD || '';
+  const reset = /^(1|true|yes)$/i.test(String(process.env.ADMIN_PASSWORD_RESET || '').trim());
   if (!username || !password) {
     console.log('! ADMIN_USERNAME / ADMIN_PASSWORD are not set (names must be exactly these, in capitals) - admin login left unchanged.');
     return false;
@@ -163,11 +164,14 @@ async function syncEnvAdmin(client) {
     console.log(`! ADMIN_PASSWORD is shorter than 10 characters, so it was NOT applied to "${username}". Use 10+ characters.`);
     return false;
   }
-  await client.query(
+  const { rows } = await client.query(
     `INSERT INTO users (name, username, password_hash, role, is_active) VALUES ('Administrator', $1, $2, 'admin', true)
-     ON CONFLICT (username) DO UPDATE SET password_hash=EXCLUDED.password_hash, role='admin', is_active=true`,
+     ON CONFLICT (username) DO UPDATE SET role='admin', is_active=true${reset ? ', password_hash=EXCLUDED.password_hash, sessions_valid_after=now()' : ''}
+     RETURNING (xmax = 0) AS created`,
     [username, bcrypt.hashSync(password, 10)]);
-  console.log(`Admin login "${username}" is ready (password from ADMIN_PASSWORD).`);
+  if (rows[0]?.created) console.log(`Admin login "${username}" created (password from ADMIN_PASSWORD).`);
+  else if (reset) console.log(`Admin login "${username}": password reset to ADMIN_PASSWORD (ADMIN_PASSWORD_RESET is on - remove it now).`);
+  else console.log(`Admin login "${username}" is ready (password kept; set ADMIN_PASSWORD_RESET=1 to put the .env password back).`);
   return true;
 }
 
@@ -360,7 +364,7 @@ async function main() {
           b.payment_screenshot || '', b.notes || '', b.cancelled_reason || '', !!b.is_deleted, b.created_at || new Date().toISOString()]
       );
       if (b.advance_paid > 0) {
-        await client.query('INSERT INTO payments (booking_id, amount, method, note, recorded_by) VALUES ($1,$2,$3,$4,$5)',
+        await client.query("INSERT INTO payments (booking_id, amount, method, note, recorded_by, kind) VALUES ($1,$2,$3,$4,$5,'advance')",
           [row.id, Math.round(b.advance_paid), b.payment_type || 'upi', 'Advance (imported)', 'migration']);
       }
     }

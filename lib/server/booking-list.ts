@@ -6,6 +6,8 @@ import type { Session } from './auth';
 interface ListFilters {
   q?: string; status?: string; branch?: string; source?: string; from?: string; to?: string;
   page?: number; per?: number; deleted?: boolean; staff?: string;
+  /** Column to sort by (a key of SORTS) and its direction. Default: date, newest first. */
+  sort?: string; dir?: 'asc' | 'desc';
 }
 
 export function parseFilters(url: string): ListFilters {
@@ -24,6 +26,8 @@ export function parseFilters(url: string): ListFilters {
     per: Math.min(200, Math.max(10, Math.floor(Number(sp.get('per')) || 25))),
     deleted: sp.get('deleted') === '1',
     staff: sp.get('staff') || undefined,
+    sort: sp.get('sort') || undefined,
+    dir: sp.get('dir') === 'asc' ? 'asc' : sp.get('dir') === 'desc' ? 'desc' : undefined,
   };
 }
 
@@ -58,6 +62,30 @@ function where(f: ListFilters, s: Session) {
 /** Start time as HH:MM, so 9:30 AM sorts before 10:00 AM (the label text does not). */
 const START = "COALESCE(NULLIF(bk.slot_start,''), (SELECT s.start_time FROM slots s WHERE s.id=bk.slot_id))";
 
+/** The columns the bookings list can be sorted by. Only these fixed expressions ever reach the SQL. */
+const SORTS: Record<string, string> = {
+  date: 'bk.booking_date',
+  ref: 'bk.ref',
+  customer: 'lower(bk.customer_name)',
+  booked_by: 'lower(bk.created_by)',
+  special: 'lower(bk.special_person_name)',
+  theatre: 'lower(t.name)',
+  package: 'lower(bk.package_name)',
+  total: 'bk.total',
+  paid: 'bk.amount_paid',
+  balance: '(bk.total - bk.amount_paid)',
+  status: 'bk.status',
+  source: 'bk.source',
+};
+
+/** Sorted column first; then date (same direction) and start time, so the order is stable from page to page. */
+function orderBy(f: ListFilters) {
+  const dir = f.dir === 'asc' ? 'ASC' : 'DESC';
+  const col = SORTS[f.sort || 'date'] || SORTS.date;
+  const lead = col === SORTS.date ? '' : `${col} ${dir}, `;
+  return `${lead}bk.booking_date ${col === SORTS.date ? dir : 'ASC'}, ${START} ASC, bk.id ${dir}`;
+}
+
 const SELECT = `SELECT bk.id, bk.ref, bk.booking_date, bk.slot_label, bk.customer_name, bk.phone, bk.whatsapp, bk.special_person_name,
   bk.occasion, bk.age_number, bk.package_name, bk.guests, bk.extra_persons, bk.extra_hours, bk.cake_name, bk.items, bk.discount, bk.total, bk.amount_paid,
   bk.status, bk.source, bk.payment_screenshot, bk.notes, bk.created_at, bk.created_by, bk.branch_id, bk.theatre_id,
@@ -69,7 +97,7 @@ export async function listBookings(f: ListFilters, s: Session) {
   const per = f.per || 25;
   const offset = ((f.page || 1) - 1) * per;
   const [rows, [{ count }], [sums], [{ unpaid }]] = await Promise.all([
-    q(`${SELECT} WHERE ${w.sql} ORDER BY bk.booking_date DESC, ${START} ASC, bk.id DESC LIMIT ${per} OFFSET ${offset}`, w.params),
+    q(`${SELECT} WHERE ${w.sql} ORDER BY ${orderBy(f)} LIMIT ${per} OFFSET ${offset}`, w.params),
     q<{ count: number }>(`SELECT count(*)::int AS count FROM bookings bk WHERE ${w.sql}`, w.params),
     q<any>(`SELECT COALESCE(sum(total),0)::int AS total, COALESCE(sum(amount_paid),0)::int AS paid FROM bookings bk WHERE ${w.sql} AND bk.status <> 'cancelled'`, w.params),
     q<{ unpaid: number }>(`SELECT count(*)::int AS unpaid FROM bookings bk WHERE NOT bk.is_deleted AND ${UNPAID}${s.role === 'staff' && s.branch_id ? ' AND bk.branch_id = $1' : ''}`, s.role === 'staff' && s.branch_id ? [s.branch_id] : []),
@@ -79,5 +107,5 @@ export async function listBookings(f: ListFilters, s: Session) {
 
 export async function exportBookings(f: ListFilters, s: Session) {
   const w = where(f, s);
-  return q(`${SELECT} WHERE ${w.sql} ORDER BY bk.booking_date DESC, ${START} ASC, bk.id DESC LIMIT 20000`, w.params);
+  return q(`${SELECT} WHERE ${w.sql} ORDER BY ${orderBy(f)} LIMIT 20000`, w.params);
 }

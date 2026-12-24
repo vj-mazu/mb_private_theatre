@@ -137,7 +137,7 @@ Always start with `cd /opt/moviebash`.
 
 `update.sh` saves a backup first, downloads the new code, rebuilds, restarts and checks the site.
 
-**Admin password:** it always comes from `ADMIN_PASSWORD` in `.env`. To change it: `nano .env`, then `bash deploy/update.sh`.
+**Admin password:** `ADMIN_PASSWORD` in `.env` creates the admin login the first time. After that, change it in **Admin → Staff**: restarts and updates keep the new password. Forgot it? Add `ADMIN_PASSWORD_RESET=1` to `.env` (`nano .env`), run `bash deploy/update.sh` (the password goes back to `ADMIN_PASSWORD`), then remove that line.
 (If you change it only in the admin panel, it goes back to the `.env` value at the next restart.)
 
 **Backups:** made every night at 12 midnight in `/opt/moviebash/backups` (the last 7 are kept).

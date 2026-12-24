@@ -9,7 +9,7 @@ import { SignInAgain } from '@/components/admin/SignInAgain';
 import { TimeField } from '@/components/admin/TimeField';
 import { DateInput } from '@/components/DateInput';
 import {
-  PAYMENT_METHODS, SOURCES, addMonths, customExtraHours, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, phoneDigits, isValidPhone, cakeCharge, chargedQty, kgLabel, computeQuote, durationLabel, formatDate, inr, isSlotExpired, shortPackagePrice, shortSlotDiscount, slotLabel, todayIST, type BookingItem,
+  SOURCES, addMonths, customExtraHours, addonForBranch, addonItem, entryChoices, entryItem, forBranch, includedGuests, packageBase, priceTiers, phoneDigits, isValidPhone, cakeCharge, chargedQty, kgLabel, computeQuote, durationLabel, formatDate, inr, isSlotExpired, shortPackagePrice, shortSlotDiscount, slotLabel, todayIST, type BookingItem,
 } from '@/lib/booking-rules';
 
 type Catalog = any;
@@ -21,6 +21,8 @@ interface BookingFormValue {
   package_id: number | null; guests: number; cake_id: number | null; cake_kg: number; extra_hours?: number; addons: { addon_id: number; qty: number }[];
   custom_items: { name: string; price: number; qty: number }[]; coupon_code: string; discount: number; source: string;
   advance: number; payment_method: string; notes: string; entry_addon_id?: number | null;
+  /** New bookings: the advance by how it was paid (fill one or both). */
+  advance_upi?: number; advance_cash?: number;
   /** A team-chosen start/end ("HH:MM") instead of a usual slot. */
   custom_start?: string; custom_end?: string;
 }
@@ -47,7 +49,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
     branch_id: 0, theatre_id: 0, slot_id: 0, booking_date: todayIST(),
     customer_name: '', phone: '', whatsapp: '', email: '', special_person_name: '', occasion: '', age_number: '',
     package_id: null, guests: 0, cake_id: null, cake_kg: 0.5, extra_hours: 0, addons: [], custom_items: [], coupon_code: '', discount: 0,
-    source: 'walkin', advance: 0, payment_method: 'upi', notes: '',
+    source: 'walkin', advance: 0, payment_method: 'upi', advance_upi: 0, advance_cash: 0, notes: '',
   });
   // Custom time: the customer wants a start/end that is not one of the usual slots. The server checks it live and files it under the closest usual slot.
   const [customOn, setCustomOn] = useState(!!initial?.custom_start);
@@ -169,7 +171,8 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
     extraPersonPrice: theatre.extra_person_price, guests: v.guests, cakePrice: cakeCharge(cake, v.cake_kg || 0.5, !!pkg?.includes_cake), items, discount: v.discount,
     extraHours: customOn ? customHours : v.extra_hours || 0, extraHourPrice: theatre.extra_hour_price,
   }) : null;
-  const paid = bookingId ? amountPaid : v.advance;
+  const advanceTotal = (v.advance_upi || 0) + (v.advance_cash || 0);
+  const paid = bookingId ? amountPaid : advanceTotal;
 
   function pickBranch(id: number) {
     const t = cat.theatres.find((x: any) => x.branch_id === id);
@@ -203,7 +206,8 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
       if (!customCheck) return setError('Checking the custom time, try again in a moment');
     } else if (!v.slot_id) return setError('Choose a time slot');
     if (otherOccasion && v.occasion.trim().length < 2) return setError('Type the occasion');
-    if (!bookingId && quote && quote.total >= 1 && v.advance < 1) return setError('Enter the advance received (at least ₹1)');
+    if (!bookingId && quote && quote.total >= 1 && advanceTotal < 1) return setError('Enter the advance received in UPI or Cash (at least ₹1)');
+    if (!bookingId && quote && advanceTotal > quote.total) return setError(`The advance (${inr(advanceTotal)}) is more than the booking total (${inr(quote.total)})`);
     if (pkg && pkgPrice === undefined) return setError(`${pkg.name} has no price for ${theatre?.name}. Choose Custom or set a price in Packages.`);
     const payload = {
       ...v,
@@ -211,6 +215,7 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
       customer_name: v.customer_name.trim() || v.special_person_name.trim(),
       phone: v.phone.trim() || v.whatsapp.trim(),
       custom_items: customs.filter((c) => c.name.trim() && c.price !== '').map((c) => ({ ...c, price: Number(c.price) })),
+      ...(bookingId ? {} : { advance: advanceTotal, advance_upi: v.advance_upi || 0, advance_cash: v.advance_cash || 0 }),
     };
     setBusy(true);
     try {
@@ -444,14 +449,15 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
         <Section n={7} title="Payment & source">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Discount (₹)"><Input inputMode="numeric" value={v.discount || ''} onChange={(e) => set('discount', Number(e.target.value.replace(/\D/g, '')) || 0)} /></Field>
+            {!bookingId && <span className="hidden sm:block" />}
             {!bookingId && (
-              <Field label="Advance received (₹)" required><Input inputMode="numeric" required placeholder="At least ₹1" value={v.advance || ''} onChange={(e) => set('advance', Number(e.target.value.replace(/\D/g, '')) || 0)} /></Field>
+              <Field label="Advance received from UPI (₹)" hint="Fill one or both">
+                <Input inputMode="numeric" placeholder="0" value={v.advance_upi || ''} onChange={(e) => set('advance_upi', Number(e.target.value.replace(/\D/g, '')) || 0)} />
+              </Field>
             )}
             {!bookingId && (
-              <Field label="Payment type">
-                <Select value={v.payment_method} onChange={(e) => set('payment_method', e.target.value)}>
-                  {PAYMENT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-                </Select>
+              <Field label="Advance received from Cash (₹)" hint={advanceTotal > 0 ? `Advance total ${inr(advanceTotal)}` : 'At least ₹1 in all'}>
+                <Input inputMode="numeric" placeholder="0" value={v.advance_cash || ''} onChange={(e) => set('advance_cash', Number(e.target.value.replace(/\D/g, '')) || 0)} />
               </Field>
             )}
             <Field label="Booking via">

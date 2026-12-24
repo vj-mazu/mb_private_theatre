@@ -229,6 +229,6 @@ printf '\n\033[1;32mMovie Bash is running\033[0m\n'
 echo "  Website : https://${DOMAIN}   (HTTPS starts working once the domain's DNS points to this server)"
 echo "  Admin   : https://${DOMAIN}/admin/login"
 echo "  Login   : $(envval ADMIN_USERNAME) / $(envval ADMIN_PASSWORD)"
-echo "            (to change it: edit ADMIN_PASSWORD in .env, then run sudo bash deploy/update.sh)"
+echo "            (change it later in Admin -> Staff; restarts keep it. Forgot it? add ADMIN_PASSWORD_RESET=1 to .env, run sudo bash deploy/update.sh, then remove that line)"
 echo "  Webhook : https://${DOMAIN}/api/whatsapp/webhook   verify token: $(envval WHATSAPP_VERIFY_TOKEN)"
 echo "  Logs    : journalctl -u moviebash -f"

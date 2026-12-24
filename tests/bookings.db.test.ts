@@ -717,3 +717,105 @@ test('messages: the number and the branch message name come from the booking; re
     await db.q('UPDATE branches SET message_name=$2 WHERE id=$1', [fx.branch, branch.message_name]);
   }
 });
+
+// ---- Split payments (half UPI, half cash), the Revenue tab's split, sorting, and the admin login (Dec 2026) ----
+test('a new booking can take its advance part UPI, part cash: two advance payments, and the advance is their sum', { skip }, async () => {
+  const b = await m.createBooking(form({ advance: 0, advance_upi: 300, advance_cash: 200 }), STAFF);
+  assert.equal(b.amount_paid, 500);
+  const pays = await db.q<any>('SELECT method, amount, kind FROM payments WHERE booking_id=$1 ORDER BY method', [b.id]);
+  assert.deepEqual(pays.map((p) => [p.method, p.amount, p.kind]), [['cash', 200, 'advance'], ['upi', 300, 'advance']]);
+  assert.equal(Number((await m.getBooking({ id: b.id })).advance_paid), 500, 'the WhatsApp bill shows the whole advance');
+  // Only UPI given: one payment. More than the total: refused, not trimmed.
+  const one = await m.createBooking(form({ slot_id: fx.second, advance_upi: 400 }), STAFF);
+  assert.deepEqual((await db.q<any>('SELECT method FROM payments WHERE booking_id=$1', [one.id])).map((p) => p.method), ['upi']);
+  await assert.rejects(m.createBooking(form({ slot_id: fx.other, advance_upi: fx.price, advance_cash: 1 }), STAFF), /more than the booking total/);
+  await assert.rejects(m.createBooking(form({ slot_id: fx.other, advance_upi: 0, advance_cash: 0 }), STAFF), /at least ₹1/);
+});
+
+test('a final payment split UPI + cash is saved as two final payments, all or nothing', { skip }, async () => {
+  const b = await m.createBooking(form({ advance_upi: 100 }), STAFF);
+  await m.addPayments(b.id, [{ method: 'upi', amount: 250 }, { method: 'cash', amount: 150 }], 'Final payment on completion', 'Test staff', 'final');
+  await m.setStatus(b.id, 'completed', 'Test staff');
+  const pays = await db.q<any>('SELECT method, amount, kind FROM payments WHERE booking_id=$1 ORDER BY id', [b.id]);
+  assert.deepEqual(pays.map((p) => [p.method, p.amount, p.kind]), [['upi', 100, 'advance'], ['upi', 250, 'final'], ['cash', 150, 'final']]);
+  assert.equal((await m.getBooking({ id: b.id })).amount_paid, 500);
+  // A bad part saves nothing.
+  await assert.rejects(m.addPayments(b.id, [{ method: 'upi', amount: 50 }, { method: 'card', amount: 50 }], 'x', 'Test staff'));
+  assert.equal((await m.getBooking({ id: b.id })).amount_paid, 500);
+  // Added after completion = final; added while still open = advance.
+  await m.addPayment(b.id, 10, 'cash', 'late', 'Test staff');
+  assert.equal((await db.one<any>('SELECT kind FROM payments WHERE booking_id=$1 ORDER BY id DESC LIMIT 1', [b.id])).kind, 'final');
+});
+
+test('revenue split: advance + completed + website - refunds = total received = UPI + cash', { skip }, async () => {
+  const today = todayIST();
+  // Completed today: 200 UPI + 100 cash advance, then 400 UPI + 300 cash at completion.
+  const done = await m.createBooking(form({ advance_upi: 200, advance_cash: 100 }), STAFF);
+  await m.addPayments(done.id, [{ method: 'upi', amount: 400 }, { method: 'cash', amount: 300 }], 'Final payment on completion', 'Test staff', 'final');
+  await m.setStatus(done.id, 'completed', 'Test staff');
+  // A later booking: 300 cash advance, cancelled with 100 refunded in cash.
+  const gone = await m.createBooking(form({ slot_id: fx.second, advance_cash: 300 }), STAFF);
+  await m.setStatus(gone.id, 'cancelled', 'Test staff', { reason: 'test', refund: 100, refund_method: 'cash' });
+  // A website booking, confirmed with a 500 UPI advance.
+  const web = await m.createBooking(form({ slot_id: fx.other, phone: '9000000051' }), CUSTOMER);
+  await m.setStatus(web.id, 'confirmed', 'Test staff');
+  await m.addPayment(web.id, 500, 'upi', 'Advance (verified screenshot)', 'Test staff');
+  await expenses.addExpense({ id: 1, name: 'Admin', username: 'admin', role: 'admin', branch_id: null } as const, { spent_on: today, branch_id: fx.branch, name: 'Balloons', amount: 250 });
+
+  const r = await revenue.revenueReport(today, today, undefined, today);
+  const c = r.collected;
+  assert.deepEqual([c.advance.upi, c.advance.cash, c.advance.total, c.advance.bookings], [200, 400, 600, 2]);
+  assert.deepEqual([c.completed.upi, c.completed.cash, c.completed.total, c.completed.bookings], [400, 300, 700, 1]);
+  assert.deepEqual([c.website.upi, c.website.cash, c.website.total, c.website.bookings], [500, 0, 500, 1]);
+  assert.deepEqual([c.refunds.cash, c.refunds.total], [100, 100]);
+  const by = (label: string) => r.received.methods.find((x: any) => x.label === label)?.amount ?? 0;
+  assert.equal(r.received.total, 1700);
+  assert.equal(c.advance.total + c.completed.total + c.website.total - c.refunds.total, r.received.total);
+  assert.equal(by('upi') + by('cash'), r.received.total);
+  assert.equal(by('upi'), c.advance.upi + c.completed.upi + c.website.upi - c.refunds.upi);
+  assert.equal(by('cash'), c.advance.cash + c.completed.cash + c.website.cash - c.refunds.cash);
+  assert.equal(r.netReceived, 1700 - 250);
+});
+
+test('bookings list: sorts by the chosen column, both ways, and the date order can run from today forward', { skip }, async () => {
+  const list = await import('../lib/server/booking-list.ts');
+  const admin = { id: 1, name: 'Admin', username: 'admin', role: 'admin', branch_id: null } as any;
+  await m.createBooking(form({ booking_date: addDays(DATE, 2), advance_upi: 300, phone: '9000000061' }), STAFF);
+  await m.createBooking(form({ booking_date: DATE, advance_upi: 100, phone: '9000000062' }), STAFF);
+  await m.createBooking(form({ booking_date: addDays(DATE, 1), advance_upi: 200, phone: '9000000063' }), STAFF);
+  const dates = async (qs: string) => (await list.listBookings(list.parseFilters(`http://x/?${qs}`), admin)).rows.map((b: any) => String(b.booking_date).slice(0, 10));
+  const paid = async (qs: string) => (await list.listBookings(list.parseFilters(`http://x/?${qs}`), admin)).rows.map((b: any) => b.amount_paid);
+  assert.deepEqual(await dates('sort=date&dir=asc'), [DATE, addDays(DATE, 1), addDays(DATE, 2)]);
+  assert.deepEqual(await dates('sort=date&dir=desc'), [addDays(DATE, 2), addDays(DATE, 1), DATE]);
+  assert.deepEqual(await dates(''), [addDays(DATE, 2), addDays(DATE, 1), DATE], 'no choice = newest first, as before');
+  assert.deepEqual(await paid('sort=paid&dir=asc'), [100, 200, 300]);
+  assert.deepEqual(await paid('sort=paid&dir=desc'), [300, 200, 100]);
+  // An unknown column cannot reach the SQL: it falls back to the date.
+  assert.deepEqual(await dates('sort=1;DROP TABLE bookings&dir=asc'), [DATE, addDays(DATE, 1), addDays(DATE, 2)]);
+});
+
+test('server start: older payments get labelled, and a changed admin password is not reset (unless asked)', { skip }, async () => {
+  // Payments saved before labels existed.
+  const b = await m.createBooking(form({ advance_upi: 100 }), STAFF);
+  await db.q("INSERT INTO payments (booking_id, amount, method, note, recorded_by) VALUES ($1, 50, 'cash', 'Final payment on completion', 'old')", [b.id]);
+  await db.q("UPDATE payments SET kind='' WHERE booking_id=$1", [b.id]);
+  const setup = (extra: Record<string, string> = {}) => {
+    const r = spawnSync(process.execPath, ['scripts/db-setup.js'], { cwd: root, encoding: 'utf8',
+      env: { ...process.env, DATABASE_URL: TEST_URL, DATABASE_SSL: 'false', ADMIN_USERNAME: 'starttest', ADMIN_PASSWORD: 'start-password-123', ADMIN_PASSWORD_RESET: '', ...extra } });
+    assert.equal(r.status, 0, `db-setup failed:\n${r.stdout}\n${r.stderr}`);
+    return r.stdout;
+  };
+  try {
+    assert.match(setup(), /created/);
+    const kinds = await db.q<any>('SELECT note, kind FROM payments WHERE booking_id=$1 ORDER BY id', [b.id]);
+    assert.deepEqual(kinds.map((p) => p.kind), ['advance', 'final']);
+
+    await db.q("UPDATE users SET password_hash='changed-in-admin' WHERE username='starttest'");
+    assert.match(setup(), /password kept/);
+    assert.equal((await db.one<any>("SELECT password_hash FROM users WHERE username='starttest'")).password_hash, 'changed-in-admin');
+    assert.match(setup({ ADMIN_PASSWORD_RESET: '1' }), /password reset/);
+    assert.notEqual((await db.one<any>("SELECT password_hash FROM users WHERE username='starttest'")).password_hash, 'changed-in-admin');
+  } finally {
+    await db.q("DELETE FROM users WHERE username='starttest'");
+  }
+});

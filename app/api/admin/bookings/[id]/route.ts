@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { one, q, tx } from '@/lib/server/db';
-import { addPayment, changePayment, bookingToInput, getBooking, recordEvent, setStatus, updateBooking } from '@/lib/server/bookings';
+import { addPayments, changePayment, bookingToInput, getBooking, recordEvent, setStatus, updateBooking } from '@/lib/server/bookings';
 import { getSettings } from '@/lib/server/catalog';
 import { ticketPath } from '@/lib/server/ticket-key';
 import { composeText, sendConfirmation, sendWhatsApp, sendWithAdminCopy, waLink, type MessageKind } from '@/lib/server/whatsapp';
@@ -43,8 +43,11 @@ export const PUT = route(async (req: Request, { params }: Ctx) => {
 });
 
 const actionSchema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('confirm'), advance: z.coerce.number().int().min(0).optional(), method: z.enum(['upi', 'cash']).optional(), note: z.string().optional().default('') }),
-  z.object({ action: z.literal('payment'), amount: z.coerce.number().int().positive(), method: z.enum(['upi', 'cash']), note: z.string().optional().default('') }),
+  // "upi" + "cash" give the amount paid each way (a split payment is two payments); "advance"/"amount" + "method" is the older single form.
+  z.object({ action: z.literal('confirm'), advance: z.coerce.number().int().min(0).optional(), method: z.enum(['upi', 'cash']).optional(),
+    upi: z.coerce.number().int().min(0).optional(), cash: z.coerce.number().int().min(0).optional(), note: z.string().optional().default('') }),
+  z.object({ action: z.literal('payment'), amount: z.coerce.number().int().positive().optional(), method: z.enum(['upi', 'cash']).optional(),
+    upi: z.coerce.number().int().min(0).optional(), cash: z.coerce.number().int().min(0).optional(), note: z.string().optional().default('') }),
   z.object({ action: z.literal('payment_edit'), payment_id: z.coerce.number().int().positive(), amount: z.coerce.number().int().positive(), method: z.enum(['upi', 'cash']), note: z.string().optional().default('') }),
   z.object({ action: z.literal('payment_delete'), payment_id: z.coerce.number().int().positive() }),
   z.object({
@@ -55,8 +58,10 @@ const actionSchema = z.discriminatedUnion('action', [
     addons: z.array(z.object({ addon_id: z.coerce.number().int(), qty: z.coerce.number().int().min(1).max(20) })).max(40),
     custom_items: z.array(z.object({ name: z.string().min(1).max(80), price: z.coerce.number().int().min(0).max(1000000), qty: z.coerce.number().int().min(1).max(50) })).max(30),
     discount: z.coerce.number().int().min(0),
-    final_amount: z.coerce.number().int().min(0),
-    method: z.enum(['upi', 'cash']),
+    final_amount: z.coerce.number().int().min(0).optional().default(0),
+    method: z.enum(['upi', 'cash']).optional().default('upi'),
+    final_upi: z.coerce.number().int().min(0).optional(),
+    final_cash: z.coerce.number().int().min(0).optional(),
     notes: z.string().optional(),
   }),
   z.object({ action: z.literal('cancel'), reason: z.string().trim().min(2, 'Enter a reason'), refund: z.coerce.number().int().min(0).default(0), refund_method: z.enum(['upi', 'cash']).default('upi') }),
@@ -80,11 +85,20 @@ export const POST = route(async (req: Request, { params }: Ctx) => {
         if (!locked || !['awaiting_payment', 'payment_review'].includes(locked.status)) {
           throw new HttpError(409, 'Booking is already confirmed');
         }
-        const advance = body.advance ?? defaultAdv;
+        // The advance, one payment per way it was paid. Nothing given = the usual advance, by UPI (a verified website screenshot).
+        const split = body.upi !== undefined || body.cash !== undefined;
+        const parts = split ? [{ method: 'upi', amount: body.upi || 0 }, { method: 'cash', amount: body.cash || 0 }]
+          : [{ method: body.method ?? 'upi', amount: body.advance ?? defaultAdv }];
+        const note = !split && body.advance === undefined ? 'Advance (verified screenshot)' : (body.note || 'Advance received');
+        const advance = parts.reduce((a, x) => a + Math.round(x.amount), 0);
         if (advance > 0 && locked.amount_paid === 0) {
-          await q('INSERT INTO payments (booking_id, amount, method, note, recorded_by) VALUES ($1,$2,$3,$4,$5)',
-            [b.id, Math.round(advance), body.method ?? 'upi', body.advance === undefined ? 'Advance (verified screenshot)' : (body.note || 'Advance received'), s.name], c);
-          await q('UPDATE bookings SET amount_paid = amount_paid + $2, updated_at=now() WHERE id=$1', [b.id, Math.round(advance)], c);
+          for (const x of parts) {
+            if (x.amount > 0) {
+              await q("INSERT INTO payments (booking_id, amount, method, note, recorded_by, kind) VALUES ($1,$2,$3,$4,$5,'advance')",
+                [b.id, Math.round(x.amount), x.method, note, s.name], c);
+            }
+          }
+          await q('UPDATE bookings SET amount_paid = amount_paid + $2, updated_at=now() WHERE id=$1', [b.id, advance], c);
         }
         await q("UPDATE bookings SET status='confirmed', updated_at=now(), hold_expires_at=NULL WHERE id=$1", [b.id], c);
       });
@@ -97,7 +111,9 @@ export const POST = route(async (req: Request, { params }: Ctx) => {
       // An unpaid website hold is cancelled automatically when its time runs out, so money is only recorded once it is confirmed.
       if (b.status === 'awaiting_payment') throw new HttpError(409, 'Press "Advance received" first: this booking is not confirmed yet');
       if (b.status === 'cancelled') throw new HttpError(409, 'Cancelled bookings cannot take a payment');
-      await addPayment(b.id, body.amount, body.method, body.note, s.name);
+      await addPayments(b.id, body.upi !== undefined || body.cash !== undefined
+        ? [{ method: 'upi', amount: body.upi || 0 }, { method: 'cash', amount: body.cash || 0 }]
+        : [{ method: body.method ?? 'upi', amount: body.amount ?? 0 }], body.note, s.name);
       return ok();
     case 'payment_edit':
       if (s.role !== 'admin') throw new HttpError(403, 'Only admins can correct a payment');
@@ -121,7 +137,11 @@ export const POST = route(async (req: Request, { params }: Ctx) => {
         extra_hours: b.custom_time ? 0 : body.extra_hours ?? base.extra_hours, // a custom time bills its own extra hours from its start/end
       };
       await updateBooking(b.id, input, staffActor);
-      if (body.final_amount > 0) await addPayment(b.id, body.final_amount, body.method, 'Final payment on completion', s.name);
+      // The final payment, one per way it was paid (half UPI, half cash = two payments).
+      const finalParts = body.final_upi !== undefined || body.final_cash !== undefined
+        ? [{ method: 'upi', amount: body.final_upi || 0 }, { method: 'cash', amount: body.final_cash || 0 }]
+        : [{ method: body.method, amount: body.final_amount }];
+      if (finalParts.some((x) => x.amount > 0)) await addPayments(b.id, finalParts, 'Final payment on completion', s.name, 'final');
       await setStatus(b.id, 'completed', s.name);
       // The final bill: everything added on the day, the discount, the total and what was paid.
       const done = await getBooking({ id: b.id });

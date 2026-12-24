@@ -4,11 +4,19 @@ import { DateInput } from '@/components/DateInput';
 import Link from 'next/link';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Download, PlusCircle, Search, ChevronLeft, ChevronRight, ImageIcon, Phone, MessageCircle } from 'lucide-react';
+import { Download, PlusCircle, Search, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ImageIcon, Phone, MessageCircle } from 'lucide-react';
 import { PageHeader } from '@/components/admin/AdminShell';
 import { StatusBadge } from '@/components/admin/StatusBadge';
 import { Button, Input, Select, Empty, api, cn } from '@/components/ui';
 import { SOURCES, STATUS_META, addDays, formatDate, inr, todayIST } from '@/lib/booking-rules';
+
+/** Table columns: label and the sort key the server understands. */
+const COLUMNS: [string, string][] = [
+  ['Date & time', 'date'], ['Booking ID', 'ref'], ['Customer', 'customer'], ['Booked by', 'booked_by'], ['Special person', 'special'],
+  ['Theatre', 'theatre'], ['Package', 'package'], ['Total', 'total'], ['Paid', 'paid'], ['Balance', 'balance'], ['Status', 'status'], ['Source', 'source'],
+];
+
+const defaultDirFor = (when: string) => (['today', 'tomorrow', 'upcoming'].includes(when) ? 'asc' : 'desc');
 
 const digits = (p: string) => String(p || '').replace(/\D/g, '').slice(-10);
 const followUp = (b: any) => `https://wa.me/91${digits(b.whatsapp || b.phone)}?text=${encodeURIComponent(`Hi ${b.customer_name}, this is Movie Bash. You were booking ${b.theatre_name} (${b.branch_name}) on ${formatDate(b.booking_date)}. Can we help you complete the booking?`)}`;
@@ -26,6 +34,11 @@ function Bookings() {
   const [staff, setStaff] = useState<any[]>([]);
 
   const when = sp.get('when') || 'upcoming';
+  // Today, Tomorrow and Upcoming read from today towards the future; Past, All and Dates show the newest date first.
+  // Clicking a column name sorts by it; clicking it again reverses the order.
+  const sort = sp.get('sort') || 'date';
+  const defaultDir = sort === 'date' ? defaultDirFor(when) : 'asc';
+  const dir = sp.get('dir') === 'asc' || sp.get('dir') === 'desc' ? sp.get('dir')! : defaultDir;
   const params = useMemo(() => {
     const p = new URLSearchParams();
     const today = todayIST();
@@ -35,8 +48,10 @@ function Bookings() {
     if (when === 'past') p.set('to', addDays(today, -1));
     if (when === 'range') { if (sp.get('from')) p.set('from', sp.get('from')!); if (sp.get('to')) p.set('to', sp.get('to')!); }
     for (const k of ['q', 'status', 'branch', 'source', 'staff', 'page', 'deleted']) if (sp.get(k)) p.set(k, sp.get(k)!);
+    p.set('sort', sort);
+    p.set('dir', dir);
     return p;
-  }, [sp, when]);
+  }, [sp, when, sort, dir]);
 
   useEffect(() => {
     setData(null);
@@ -44,10 +59,20 @@ function Bookings() {
   }, [params]);
   useEffect(() => { api('/api/admin/crud/branches').then(setBranches).catch(() => {}); api('/api/admin/users').then(setStaff).catch(() => {}); }, []);
 
+  function sortBy(key: string) {
+    const next = new URLSearchParams(sp);
+    next.set('sort', key);
+    next.set('dir', key === sort ? (dir === 'asc' ? 'desc' : 'asc') : key === 'date' ? defaultDirFor(when) : 'asc');
+    next.delete('page');
+    router.replace(`/admin/bookings?${next}`, { scroll: false });
+  }
+
   function setParam(k: string, v: string) {
     const next = new URLSearchParams(sp);
     if (v) next.set(k, v); else next.delete(k);
     if (k !== 'page') next.delete('page');
+    // A new tab starts with its own date order (today first for Today / Tomorrow / Upcoming).
+    if (k === 'when') { next.delete('sort'); next.delete('dir'); }
     router.replace(`/admin/bookings?${next}`, { scroll: false });
   }
 
@@ -124,6 +149,15 @@ function Bookings() {
             {SOURCES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
           </Select>
         </div>
+        {/* Phones have no table header: the same sorting from a list. */}
+        <div className="flex gap-2 sm:hidden">
+          <Select aria-label="Sort by" className="min-w-0 flex-1" value={sort} onChange={(e) => sortBy(e.target.value)}>
+            {COLUMNS.map(([h, key]) => <option key={key} value={key}>Sort: {h}</option>)}
+          </Select>
+          <Button type="button" variant="secondary" className="shrink-0" onClick={() => sortBy(sort)} aria-label="Reverse order">
+            {dir === 'asc' ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}{sort === 'date' ? (dir === 'asc' ? 'Earliest first' : 'Latest first') : (dir === 'asc' ? 'Low → high' : 'High → low')}
+          </Button>
+        </div>
         {when === 'range' && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <DateInput className="w-auto" value={sp.get('from') || ''} onChange={(e) => setParam('from', e.target.value)} />
@@ -167,9 +201,19 @@ function Bookings() {
           <table className="w-full min-w-[980px] text-left text-sm">
             <thead className="sticky top-0 bg-cream-deep/70 text-xs font-semibold text-navy-soft">
               <tr>
-                {['Date & time', 'Booking ID', 'Customer', 'Booked by', 'Special person', 'Theatre', 'Package', 'Total', 'Paid', 'Balance', 'Status', 'Source'].map((h, i) => (
-                  <th key={h} className={cn('whitespace-nowrap px-3 py-2.5', i >= 7 && i <= 9 && 'text-right')}>{h}</th>
-                ))}
+                {COLUMNS.map(([h, key], i) => {
+                  const on = sort === key;
+                  return (
+                    <th key={h} className={cn('whitespace-nowrap px-3 py-2.5', i >= 7 && i <= 9 && 'text-right')} aria-sort={on ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                      <button type="button" onClick={() => sortBy(key)} title={`Sort by ${h.toLowerCase()}`}
+                        className={cn('inline-flex items-center gap-1 rounded transition-colors hover:text-navy', on && 'text-navy')}>
+                        {h}
+                        {on ? (dir === 'asc' ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />)
+                          : <ChevronDown className="h-3.5 w-3.5 opacity-25" />}
+                      </button>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody className="divide-y divide-line">

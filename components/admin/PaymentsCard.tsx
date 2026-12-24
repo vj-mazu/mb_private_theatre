@@ -2,26 +2,64 @@
 
 import { useEffect, useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
-import { Button, Field, Input, Modal, Select, api, useConfirm, useToast } from '@/components/ui';
+import { Button, Field, Input, Modal, Select, api, cn, useConfirm, useToast } from '@/components/ui';
 import { PAYMENT_METHODS, formatStamp, inr } from '@/lib/booking-rules';
 
-export interface PaymentValue { amount: number; method: string; note: string }
+export interface PaymentValue { amount: number; method: string; note: string; upi?: number; cash?: number }
 
-/** Amount + payment type + note. Used for "Add payment", "Advance received" and for correcting a payment. */
-export function PaymentModal({ open, onClose, title, hint, initial, busy, onSubmit }: {
-  open: boolean; onClose: () => void; title: string; hint?: string; initial: PaymentValue; busy: boolean; onSubmit: (p: PaymentValue) => void;
+/**
+ * "Add payment" and "Advance received" (split): an amount from UPI and an amount from Cash, fill one or both.
+ * "Correct payment" (not split): one saved payment, so one amount and its payment type.
+ */
+export function PaymentModal({ open, onClose, title, hint, initial, busy, onSubmit, split = false, limit }: {
+  open: boolean; onClose: () => void; title: string; hint?: string; initial: PaymentValue; busy: boolean; onSubmit: (p: PaymentValue) => void; split?: boolean;
+  /** What the guest still owes: saving more than this asks first. */
+  limit?: number;
 }) {
+  const ask = useConfirm();
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('cash');
+  const [upi, setUpi] = useState('');
+  const [cash, setCash] = useState('');
   const [note, setNote] = useState('');
-  useEffect(() => { if (open) { setAmount(initial.amount ? String(initial.amount) : ''); setMethod(initial.method); setNote(initial.note); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const n = Number(amount);
+  useEffect(() => {
+    if (!open) return;
+    setAmount(initial.amount ? String(initial.amount) : ''); setMethod(initial.method); setNote(initial.note);
+    // Most guests pay by UPI, so the suggested amount starts there.
+    setUpi(initial.amount ? String(initial.amount) : ''); setCash('');
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const u = Number(upi) || 0, c = Number(cash) || 0;
+  const n = split ? u + c : Number(amount);
+  const digits = (e: React.ChangeEvent<HTMLInputElement>) => e.target.value.replace(/\D/g, '');
   return (
     <Modal open={open} onClose={onClose} title={title} size="sm"
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!(n > 0)} onClick={() => onSubmit({ amount: n, method, note })}>Save</Button></>}>
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!(n > 0)}
+        onClick={async () => {
+          // More than the balance is usually the same money typed in both boxes: ask before saving it.
+          if (limit !== undefined && n > limit && !(await ask({ title: 'More than the balance?', message: `You are recording ${inr(n)} but the balance is ${inr(Math.max(0, limit))}. Save it anyway?`, confirmLabel: 'Save anyway' }))) return;
+          onSubmit(split ? { amount: n, method: '', note, upi: u, cash: c } : { amount: n, method, note });
+        }}>Save</Button></>}>
       <div className="space-y-4">
-        <Field label="Amount (₹)" hint={hint}><Input autoFocus inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} /></Field>
-        <Field label="Payment type"><Select value={method} onChange={(e) => setMethod(e.target.value)}>{PAYMENT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</Select></Field>
+        {split ? (
+          <>
+            <Field label="Amount received from UPI (₹)" hint={hint}><Input autoFocus inputMode="numeric" placeholder="0" value={upi} onChange={(e) => setUpi(digits(e))} /></Field>
+            <Field label="Amount received from Cash (₹)" hint="Fill both if the guest paid part UPI, part cash"><Input inputMode="numeric" placeholder="0" value={cash} onChange={(e) => {
+              // Typing a cash amount takes it off the suggested UPI amount, so the same money is not counted twice.
+              const v = digits(e);
+              setCash(v);
+              if (initial.amount) setUpi(String(Math.max(0, initial.amount - (Number(v) || 0))));
+            }} /></Field>
+            <p className={cn('rounded-lg px-3 py-2 text-xs font-medium', limit !== undefined && n > limit ? 'bg-red-50 text-red-700 ring-1 ring-red-200' : 'bg-cream text-navy-soft')}>
+              Total {inr(n)}{u > 0 && c > 0 ? ` (UPI ${inr(u)} + Cash ${inr(c)})` : ''}
+              {limit !== undefined && n > limit ? ` · ${inr(n - Math.max(0, limit))} more than the balance: check the amounts` : ''}
+            </p>
+          </>
+        ) : (
+          <>
+            <Field label="Amount (₹)" hint={hint}><Input autoFocus inputMode="numeric" value={amount} onChange={(e) => setAmount(digits(e))} /></Field>
+            <Field label="Payment type"><Select value={method} onChange={(e) => setMethod(e.target.value)}>{PAYMENT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</Select></Field>
+          </>
+        )}
         <Field label="Note"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. 2nd payment, balance on event day" /></Field>
       </div>
     </Modal>
@@ -45,7 +83,9 @@ export function PaymentsCard({ bookingId, payments, total, paid, status, role, o
   async function save(p: PaymentValue) {
     setBusy(true);
     try {
-      await api(`/api/admin/bookings/${bookingId}`, { method: 'POST', json: modal?.id ? { action: 'payment_edit', payment_id: modal.id, ...p } : { action: 'payment', ...p } });
+      await api(`/api/admin/bookings/${bookingId}`, { method: 'POST', json: modal?.id
+        ? { action: 'payment_edit', payment_id: modal.id, amount: p.amount, method: p.method, note: p.note }
+        : { action: 'payment', upi: p.upi || 0, cash: p.cash || 0, note: p.note } });
       toast(modal?.id ? 'Payment updated' : 'Payment recorded');
       setModal(null);
       onChange();
@@ -96,7 +136,7 @@ export function PaymentsCard({ bookingId, payments, total, paid, status, role, o
         <div className="flex justify-between"><dt className="text-navy-soft">Paid so far</dt><dd className="tabular-nums">{inr(paid)}</dd></div>
         <div className="flex justify-between font-bold"><dt>Balance</dt><dd className="tabular-nums">{inr(balance)}</dd></div>
       </dl>
-      <PaymentModal open={!!modal} onClose={() => setModal(null)} busy={busy} onSubmit={save} title={modal?.id ? 'Correct payment' : 'Add payment'}
+      <PaymentModal open={!!modal} onClose={() => setModal(null)} busy={busy} onSubmit={save} title={modal?.id ? 'Correct payment' : 'Add payment'} split={!modal?.id} limit={modal?.id ? undefined : Math.max(0, balance)}
         hint={`Balance ${inr(balance)}`} initial={modal?.value ?? { amount: 0, method: 'cash', note: '' }} />
     </section>
   );
