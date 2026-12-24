@@ -46,7 +46,7 @@ export default function RevenuePage() {
   const money = (n: number) => (n < 0 ? `−${inr(-n)}` : inr(n));
   const c = d?.collected;
   const split = (x: { upi: number; cash: number }) => `UPI ${inr(x.upi)} · Cash ${inr(x.cash)}`;
-  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const countAmount = (x: { bookings: number; total: number }) => `${x.bookings} (${inr(x.total)})`;
   const same = from === to || isManager;
   const shownFrom = isManager ? (d?.today || todayIST()) : from;
   const shownTo = isManager ? (d?.today || todayIST()) : to;
@@ -97,26 +97,18 @@ export default function RevenuePage() {
 
       {d?.error ? <p className="text-sm text-red-600">{d.error}</p> : (
       <>
-      {/* The same eight cards for admins and managers: money received, split by how it was paid and what it was for. */}
+      {/* The same eight plain cards for admins and managers. Only the three "what it was for" cards show how it was paid. */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="UPI received" value={d && inr(received('upi'))} hint="All UPI money in" />
-        <Stat label="Cash received" value={d && inr(received('cash'))} hint="All cash in" />
-        <Stat label={isToday ? 'Today expenses' : 'Expenses'} value={d && inr(d.expenses || 0)} hint="Money spent" />
-        <Stat label="Completed bookings collected" value={c && inr(c.completed.total)}
-          hint={c && `${plural(c.completed.bookings, 'booking')} completed · ${split(c.completed)}`} />
-        <Stat label="Advance bookings collected" value={c && inr(c.advance.total)}
-          hint={c && `${plural(c.advance.bookings, 'booking')}, any date · ${split(c.advance)}`} />
-        <Stat label="Website booking received" value={c && inr(c.website.total)}
-          hint={c && `${plural(c.website.bookings, 'booking')} · ${split(c.website)}`} />
-        <Stat big label={isToday ? 'Total revenue today' : 'Total revenue'} value={d && inr(d.received?.total || 0)}
-          hint={c && (c.refunds.total ? `After ${inr(c.refunds.total)} refunded` : 'Advance + completed + website')} />
-        <Stat label="Revenue after expenses" value={d && money(d.netReceived ?? 0)} hint="Total revenue − expenses" />
+        <Stat label="UPI received" value={d && inr(received('upi'))} />
+        <Stat label="Cash received" value={d && inr(received('cash'))} />
+        <Stat label={isToday ? 'Today expenses' : 'Expenses'} value={d && inr(d.expenses || 0)} />
+        <Stat label="Completed bookings collected" value={c && countAmount(c.completed)} hint={c && split(c.completed)} />
+        <Stat label="Advance bookings collected" value={c && countAmount(c.advance)} hint={c && split(c.advance)} />
+        <Stat label="Website booking received" value={c && countAmount(c.website)} hint={c && split(c.website)} />
+        <Stat label={isToday ? 'Total revenue today' : 'Total revenue'} value={d && inr(d.received?.total || 0)}
+          hint={c?.refunds.total ? `After ${inr(c.refunds.total)} refunded` : undefined} />
+        <Stat label="Revenue after expenses" value={d && money(d.netReceived ?? 0)} />
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-navy-soft">
-        Money is counted on the day it came in. <b>Advance</b> = paid before the booking was completed, for any booking date
-        (a website booking&apos;s advance is under <b>Website</b>). <b>Completed</b> = paid when the booking was completed.
-        A guest who paid half by UPI and half in cash is in both UPI and Cash. <b>Total revenue</b> = UPI + Cash = Advance + Completed + Website{c?.refunds.total ? ' − refunds' : ''}.
-      </p>
 
       {!branch && branches.length > 1 && (
         <>
