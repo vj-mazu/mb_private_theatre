@@ -478,8 +478,9 @@ export function bookingToInput(b: any): BookingInput {
 export type PaymentPart = { method: string; amount: number };
 
 /**
- * Records one payment. `kind` says what it was for: 'final' when the booking is being completed; otherwise it is an
- * 'advance' while the booking is still open, and 'final' once the booking was completed.
+ * Records one payment. `kind` says what it was for: 'final' (the balance) when the booking is being completed, was
+ * completed, or the money comes on/after the booking date and is not its first payment; otherwise an 'advance'.
+ * Same rule as the labelling of older payments in db/schema.sql.
  */
 export async function addPayment(bookingId: number, amount: number, method: string, note: string, by: string, kind?: 'advance' | 'final') {
   await addPayments(bookingId, [{ method, amount }], note, by, kind);
@@ -495,9 +496,11 @@ export async function addPayments(bookingId: number, parts: PaymentPart[], note:
   }
   const total = given.reduce((a, x) => a + Math.round(x.amount), 0);
   await tx(async (c) => {
-    const b = await one<any>('SELECT status FROM bookings WHERE id=$1 FOR UPDATE', [bookingId], c);
+    const b = await one<any>('SELECT status, booking_date::text AS booking_date FROM bookings WHERE id=$1 FOR UPDATE', [bookingId], c);
     if (!b) throw new BookingError('Booking not found', 404);
-    const k = kind ?? (b.status === 'completed' ? 'final' : 'advance');
+    const hasPaid = !!(await one('SELECT 1 FROM payments WHERE booking_id=$1 LIMIT 1', [bookingId], c));
+    const onTheDay = hasPaid && todayIST() >= String(b.booking_date).slice(0, 10);
+    const k = kind ?? (b.status === 'completed' || onTheDay ? 'final' : 'advance');
     for (const x of given) {
       await q('INSERT INTO payments (booking_id, amount, method, note, recorded_by, kind) VALUES ($1,$2,$3,$4,$5,$6)', [bookingId, Math.round(x.amount), x.method, note, by, k], c);
     }

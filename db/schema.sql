@@ -442,11 +442,15 @@ ALTER TABLE branches ADD COLUMN IF NOT EXISTS message_name TEXT NOT NULL DEFAULT
 UPDATE branches SET message_name = 'Hosa Road, Electronic City' WHERE message_name = '' AND name = 'Electronic City';
 UPDATE branches SET message_name = '9th Main Road, BTM 1st Stage' WHERE message_name = '' AND name = 'BTM 1st Stage';
 
--- What each payment was for (Dec 2026): 'advance' = taken before the booking was completed (the first advance and any
--- "Add payment" before the day), 'final' = taken when the booking was completed (or added after it). The Revenue tab splits
--- money received by it. Older payments are labelled once here; a payment saved without a label is labelled on the next start.
+-- What each payment was for (Dec 2026): 'final' = the balance, taken when the booking was completed, after it, or on/after
+-- the booking date (staff often collect it with "Add payment" on the day, then complete). 'advance' = the booking's first
+-- payment, and anything paid before the booking date. The Revenue tab splits money received by it. Older payments are
+-- labelled once here; a payment saved without a label is labelled on the next start (same rule as lib/server/bookings.ts).
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT '';
 UPDATE payments p SET kind = CASE
-    WHEN p.note = 'Final payment on completion' OR (bk.closed_at IS NOT NULL AND p.created_at >= bk.closed_at) THEN 'final'
-    ELSE 'advance' END
+    WHEN p.note = 'Final payment on completion'
+      OR (bk.closed_at IS NOT NULL AND p.created_at >= bk.closed_at)
+      OR ((p.created_at AT TIME ZONE 'Asia/Kolkata')::date >= bk.booking_date
+          AND EXISTS (SELECT 1 FROM payments e WHERE e.booking_id = p.booking_id AND (e.created_at, e.id) < (p.created_at, p.id)))
+    THEN 'final' ELSE 'advance' END
   FROM bookings bk WHERE bk.id = p.booking_id AND p.kind = '';

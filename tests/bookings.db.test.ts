@@ -742,9 +742,23 @@ test('a final payment split UPI + cash is saved as two final payments, all or no
   // A bad part saves nothing.
   await assert.rejects(m.addPayments(b.id, [{ method: 'upi', amount: 50 }, { method: 'card', amount: 50 }], 'x', 'Test staff'));
   assert.equal((await m.getBooking({ id: b.id })).amount_paid, 500);
-  // Added after completion = final; added while still open = advance.
+  // Added after completion = final; added while still open (before the day) = advance.
   await m.addPayment(b.id, 10, 'cash', 'late', 'Test staff');
   assert.equal((await db.one<any>('SELECT kind FROM payments WHERE booking_id=$1 ORDER BY id DESC LIMIT 1', [b.id])).kind, 'final');
+  const later = await m.createBooking(form({ slot_id: fx.second, advance_upi: 100 }), STAFF);
+  await m.addPayment(later.id, 200, 'upi', '2nd advance', 'Test staff');
+  assert.equal((await db.one<any>('SELECT kind FROM payments WHERE booking_id=$1 ORDER BY id DESC LIMIT 1', [later.id])).kind, 'advance');
+});
+
+test('the balance collected on the booking day with "Add payment" (then Complete with nothing more) counts as completed', { skip }, async () => {
+  const today = todayIST();
+  const b = await m.createBooking(form({ booking_date: today, slot_id: fx.other, advance_upi: 500 }), STAFF);
+  await m.addPayments(b.id, [{ method: 'cash', amount: 900 }, { method: 'upi', amount: 300 }], '', 'Test staff');
+  await m.setStatus(b.id, 'completed', 'Test staff');
+  const kinds = await db.q<any>('SELECT amount, kind FROM payments WHERE booking_id=$1 ORDER BY id', [b.id]);
+  assert.deepEqual(kinds.map((p) => [p.amount, p.kind]), [[500, 'advance'], [900, 'final'], [300, 'final']]);
+  const r = await revenue.revenueReport(today, today, undefined, today);
+  assert.deepEqual([r.collected.advance.total, r.collected.completed.total, r.collected.completed.cash], [500, 1200, 900]);
 });
 
 test('revenue split: advance + completed + website - refunds = total received = UPI + cash', { skip }, async () => {
@@ -795,10 +809,14 @@ test('bookings list: sorts by the chosen column, both ways, and the date order c
 });
 
 test('server start: older payments get labelled, and a changed admin password is not reset (unless asked)', { skip }, async () => {
-  // Payments saved before labels existed.
+  // Payments saved before labels existed: an advance + the completion payment, and a booking whose balance was taken
+  // with "Add payment" on the day (no completion note) before it was completed.
   const b = await m.createBooking(form({ advance_upi: 100 }), STAFF);
   await db.q("INSERT INTO payments (booking_id, amount, method, note, recorded_by) VALUES ($1, 50, 'cash', 'Final payment on completion', 'old')", [b.id]);
-  await db.q("UPDATE payments SET kind='' WHERE booking_id=$1", [b.id]);
+  const day = await m.createBooking(form({ slot_id: fx.second, booking_date: todayIST(), advance_upi: 500 }), STAFF);
+  await db.q("INSERT INTO payments (booking_id, amount, method, note, recorded_by, created_at) VALUES ($1, 900, 'cash', '', 'old', now() + interval '1 second')", [day.id]);
+  await db.q("UPDATE bookings SET status='completed', closed_at=now() + interval '2 seconds' WHERE id=$1", [day.id]);
+  await db.q("UPDATE payments SET kind='' WHERE booking_id IN ($1, $2)", [b.id, day.id]);
   const setup = (extra: Record<string, string> = {}) => {
     const r = spawnSync(process.execPath, ['scripts/db-setup.js'], { cwd: root, encoding: 'utf8',
       env: { ...process.env, DATABASE_URL: TEST_URL, DATABASE_SSL: 'false', ADMIN_USERNAME: 'starttest', ADMIN_PASSWORD: 'start-password-123', ADMIN_PASSWORD_RESET: '', ...extra } });
@@ -809,6 +827,8 @@ test('server start: older payments get labelled, and a changed admin password is
     assert.match(setup(), /created/);
     const kinds = await db.q<any>('SELECT note, kind FROM payments WHERE booking_id=$1 ORDER BY id', [b.id]);
     assert.deepEqual(kinds.map((p) => p.kind), ['advance', 'final']);
+    const dayKinds = await db.q<any>('SELECT kind FROM payments WHERE booking_id=$1 ORDER BY created_at, id', [day.id]);
+    assert.deepEqual(dayKinds.map((p) => p.kind), ['advance', 'final']);
 
     await db.q("UPDATE users SET password_hash='changed-in-admin' WHERE username='starttest'");
     assert.match(setup(), /password kept/);
