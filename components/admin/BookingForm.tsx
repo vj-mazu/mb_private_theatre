@@ -194,12 +194,14 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
     });
   }
 
+  const keptBy = bookingId && initial?.customer_name?.trim() && initial.customer_name.trim() !== initial.special_person_name?.trim() ? initial.customer_name.trim() : '';
+  const keptPhone = bookingId && initial?.phone?.trim() && initial.phone.trim() !== initial.whatsapp?.trim() ? initial.phone.trim() : '';
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
     if (v.special_person_name.trim().length < 2) return setError("Enter the special person's name (at least 2 characters)");
     if (!isValidPhone(v.whatsapp)) return setError('Enter a valid 10-digit WhatsApp mobile number');
-    if (v.phone.trim() && !isValidPhone(v.phone)) return setError('Calling phone must be a valid 10-digit mobile number');
     if (customOn) {
       if (!v.custom_start || !v.custom_end) return setError('Choose the start and end time');
       if (customCheck && !customCheck.ok) return setError(customCheck.error || 'This custom time is not available');
@@ -212,8 +214,10 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
     const payload = {
       ...v,
       custom_start: customOn ? v.custom_start : '', custom_end: customOn ? v.custom_end : '', extra_hours: customOn ? 0 : v.extra_hours,
-      customer_name: v.customer_name.trim() || v.special_person_name.trim(),
-      phone: v.phone.trim() || v.whatsapp.trim(),
+      // The form no longer asks for "Booked by" or a separate calling phone: they follow the special person's name and the WhatsApp number.
+      // An older booking that was saved with a different one keeps it when edited.
+      customer_name: keptBy || v.special_person_name.trim(),
+      phone: keptPhone || v.whatsapp.trim(),
       custom_items: customs.filter((c) => c.name.trim() && c.price !== '').map((c) => ({ ...c, price: Number(c.price) })),
       ...(bookingId ? {} : { advance: advanceTotal, advance_upi: v.advance_upi || 0, advance_cash: v.advance_cash || 0 }),
     };
@@ -246,7 +250,6 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Special person's name" required><Input minLength={2} value={v.special_person_name} onChange={(e) => set('special_person_name', e.target.value)} required /></Field>
             <Field label="WhatsApp number" required><Input type="tel" inputMode="numeric" value={v.whatsapp} onChange={(e) => set('whatsapp', phoneDigits(e.target.value))} placeholder="10-digit mobile" required /></Field>
-            <Field label="Calling phone (if different)"><Input type="tel" inputMode="numeric" value={v.phone} onChange={(e) => set('phone', phoneDigits(e.target.value))} placeholder="Same as WhatsApp if blank" /></Field>
             <Field label="Occasion">
               <Select value={otherOccasion ? 'Other' : v.occasion} onChange={(e) => {
                 const other = e.target.value === 'Other';
@@ -264,9 +267,6 @@ export function BookingForm({ initial, bookingId, amountPaid = 0, booked: booked
               </Field>
             )}
             <Field label="Age / Anniversary number (optional)"><Input inputMode="numeric" maxLength={20} value={v.age_number || ''} onChange={(e) => set('age_number', e.target.value)} placeholder="e.g. 25" /></Field>
-            <Field label="Booked by (if different)" hint="Leave empty to use special person's name">
-              <Input value={v.customer_name} onChange={(e) => set('customer_name', e.target.value)} />
-            </Field>
           </div>
         </Section>
 
