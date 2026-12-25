@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { Button, Field, Input, Modal, Textarea, api, cn, useConfirm, useToast } from '@/components/ui';
 import { STAFF_MAX_GUESTS, Stepper, TierSelect } from './BookingForm';
@@ -24,7 +24,8 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
   const [maxExtra, setMaxExtra] = useState(0);
   const [selected, setSelected] = useState<{ addon_id: number; qty: number }[]>([]);
   const [customs, setCustoms] = useState<Custom[]>([]);
-  const [discount, setDiscount] = useState(0);
+  // The discount given when the booking was made is kept; staff type any extra discount on the day themselves.
+  const [extraDiscount, setExtraDiscount] = useState(0);
   // The final payment, by how it was paid: fill one box or both (half UPI, half cash).
   const [upi, setUpi] = useState('');
   const [cash, setCash] = useState('');
@@ -43,7 +44,8 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
       .then((d) => setMaxExtra(d.extraMax?.[`${booking.theatre_id}:${booking.slot_id}`] ?? 0)).catch(() => setMaxExtra(input.extra_hours || 0));
     setSelected(input.addons);
     setCustoms(input.custom_items);
-    setDiscount(booking.discount);
+    setExtraDiscount(0);
+    setUpi(''); setCash('');
     setNotes(booking.notes || '');
   }, [open, input, booking]);
 
@@ -72,6 +74,8 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
     return line ? [line] : [];
   });
   const customItems = customs.filter((c) => c.name.trim() && c.price !== '').map((c) => ({ kind: 'custom' as const, name: c.name, price: Number(c.price), qty: c.qty }));
+  const bookingDiscount = Math.max(0, Number(booking.discount) || 0);
+  const discount = bookingDiscount + extraDiscount;
   const quote = theatre ? computeQuote({
     basePrice: pkg ? packageBase(pkgPrice(pkg.id) ?? 0, pkg, guests) : theatre.base_price, includesCake: false,
     baseCapacity: included, extraPersonPrice: theatre.extra_person_price, guests,
@@ -83,22 +87,17 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
   const collecting = (Number(upi) || 0) + (Number(cash) || 0);
   const leftAfter = balance - collecting;
 
-  // Most guests pay the balance by UPI, so it starts there; move it to Cash (or split it) as needed.
-  // When the bill changes (an add-on, a discount), UPI follows it; a cash amount already typed is kept.
-  const wasOpen = useRef(false);
-  useEffect(() => {
-    if (!open) { wasOpen.current = false; return; }
-    const keptCash = wasOpen.current ? Number(cash) || 0 : 0; // a newly opened popup starts with all of it on UPI
-    if (!wasOpen.current) setCash('');
-    wasOpen.current = true;
-    setUpi(String(Math.max(0, balance - keptCash)));
-  }, [open, balance]); // eslint-disable-line react-hooks/exhaustive-deps
-
   function qty(id: number, n: number) {
     setSelected((s) => (n > 0 ? [...s.filter((a) => a.addon_id !== id), { addon_id: id, qty: n }] : s.filter((a) => a.addon_id !== id)));
   }
 
   async function submit() {
+    // Nothing is filled in for staff, so ask before completing with the balance still unpaid.
+    if (collecting === 0 && balance > 0 && !(await ask({
+      title: 'Nothing collected?',
+      message: `No UPI or Cash amount is entered, so ${inr(balance)} will still be due. Complete anyway?`,
+      confirmLabel: 'Complete anyway',
+    }))) return;
     // More than the balance is usually the same money typed in both boxes: ask before saving it.
     if (collecting > Math.max(0, balance) && !(await ask({
       title: 'More than the balance?',
@@ -185,26 +184,22 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
       </div>
 
       <div className="mt-5 grid gap-4 sm:grid-cols-3">
-        <Field label="Discount (₹)" hint="Final discount on the whole bill">
-          <Input inputMode="numeric" value={discount || ''} onChange={(e) => setDiscount(Number(e.target.value.replace(/\D/g, '')) || 0)} />
+        <Field label={bookingDiscount > 0 ? 'Extra discount (₹)' : 'Discount (₹)'}
+          hint={bookingDiscount > 0 ? `${inr(bookingDiscount)} booking discount already given. Type only a new discount.` : 'Discount on the whole bill'}>
+          <Input inputMode="numeric" placeholder="0" value={extraDiscount || ''} onChange={(e) => setExtraDiscount(Number(e.target.value.replace(/\D/g, '')) || 0)} />
           <span className="mt-2 flex flex-wrap gap-1.5">
             {[5, 10, 15, 20].map((pct) => (
-              <button key={pct} type="button" onClick={() => quote && setDiscount(Math.round((quote.subtotal * pct) / 100))}
+              <button key={pct} type="button" onClick={() => quote && setExtraDiscount(Math.round((quote.subtotal * pct) / 100))}
                 className="rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-semibold text-navy-soft transition hover:border-brand-400 hover:text-brand-700">{pct}%</button>
             ))}
-            {discount > 0 && <button type="button" onClick={() => setDiscount(0)} className="rounded-lg px-2 py-1 text-xs text-red-600 hover:bg-red-50">Clear</button>}
+            {extraDiscount > 0 && <button type="button" onClick={() => setExtraDiscount(0)} className="rounded-lg px-2 py-1 text-xs text-red-600 hover:bg-red-50">Clear</button>}
           </span>
         </Field>
         <Field label="Amount collected from UPI (₹)" hint={`Balance to collect: ${inr(Math.max(0, balance))}`}>
           <Input inputMode="numeric" placeholder="0" value={upi} onChange={(e) => setUpi(e.target.value.replace(/\D/g, ''))} />
         </Field>
         <Field label="Amount collected from Cash (₹)" hint="Fill both if the guest paid part UPI, part cash">
-          <Input inputMode="numeric" placeholder="0" value={cash} onChange={(e) => {
-            // Typing a cash amount takes it off the UPI box, so the same money is not counted twice. UPI can still be changed.
-            const v = e.target.value.replace(/\D/g, '');
-            setCash(v);
-            setUpi(String(Math.max(0, Math.max(0, balance) - (Number(v) || 0))));
-          }} />
+          <Input inputMode="numeric" placeholder="0" value={cash} onChange={(e) => setCash(e.target.value.replace(/\D/g, ''))} />
         </Field>
         <p className={cn('rounded-lg px-3 py-2 text-xs font-medium sm:col-span-3', collecting > Math.max(0, balance) ? 'bg-red-50 text-red-700 ring-1 ring-red-200' : 'bg-cream text-navy-soft')}>
           Collecting {inr(collecting)} of {inr(Math.max(0, balance))} balance
@@ -221,7 +216,8 @@ export function CloseBookingModal({ open, onClose, booking, input, onDone }: {
           {quote.extraHours > 0 && <Line label={`Extra hours × ${quote.extraHours}`} value={inr(quote.extraHourAmount)} />}
           {cake && <Line label={`Cake · ${cake.name} · ${kgLabel(input.cake_kg || 0.5)}`} value={quote.cakeAmount ? inr(quote.cakeAmount) : 'Included'} />}
           {[...items, ...customItems].map((it, i) => <Line key={i} label={`${it.name}${it.qty > 1 ? ` × ${it.qty}` : ''}`} value={inr(it.price * it.qty)} />)}
-          {quote.discount > 0 && <Line label="Discount" value={`− ${inr(quote.discount)}`} />}
+          {bookingDiscount > 0 && <Line label="Booking discount" value={`− ${inr(bookingDiscount)}`} />}
+          {extraDiscount > 0 && <Line label={bookingDiscount > 0 ? 'Extra discount' : 'Discount'} value={`− ${inr(extraDiscount)}`} />}
           {/* The bill reads top to bottom: total (after any discount) − advance already paid = what to collect now. */}
           <div className="space-y-1.5 border-t border-line pt-3">
             <div className="flex justify-between gap-3 font-semibold"><dt>{quote.discount > 0 ? 'Total (after discount)' : 'Total'}</dt><dd className="tabular-nums">{inr(total)}</dd></div>

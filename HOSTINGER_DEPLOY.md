@@ -12,7 +12,7 @@ The build is automatic (Docker), so you never run `npm` on the server.
 
 ## Step 1: Before you start
 
-- [ ] On Vercel, open your live site → **Admin → Settings & backup → Backup with images**. Save the `.json` file on your PC. It holds all your bookings, prices and photos.
+- [ ] On your current live site (AWS), open **Admin → Settings & backup → Backup with images**. Save the `.json` file on your PC. It holds all your bookings, payments, prices and photos.
 - [ ] Push the latest code to GitHub (`git push`).
 - [ ] If the GitHub repo is **private**, make a token: GitHub → Settings → Developer settings → **Fine-grained tokens** →
       Generate → Repository access: only `mb_private_theatre` → Permissions: **Contents: Read-only**. Copy the token.
@@ -66,14 +66,17 @@ It asks a few questions. Press **Enter** to accept the suggestion in `[ ]`:
 | Admin WhatsApp number | `9902923656` |
 | Webhook verify token | press Enter, or type `mbverify7Kq2xP9d` to keep the same one |
 | Meta App secret | Meta app → Settings → Basic → App secret (or press Enter to skip) |
+| Report number | the 10-digit WhatsApp number that gets the 3 AM revenue report and the 10 PM tomorrow list (Enter = off) |
 
-The 7 WhatsApp template names (`..._utility`) are filled in for you.
+The WhatsApp template names (`..._utility` and `booking_completed`) are filled in for you. For the two team reports, after Meta approves
+templates 9 and 10 (`docs/WHATSAPP_TEMPLATES.md`), run `nano .env`, remove the `#` in front of `WHATSAPP_TEMPLATE_DAILY_REPORT` and
+`WHATSAPP_TEMPLATE_TOMORROW_LIST`, then `bash deploy/update.sh`.
 
 It takes 3 to 5 minutes. At the end it shows the website link, the admin login and the webhook link. **Take a photo or copy them.**
 
 Check: open `https://yourdomain.com/api/health`. It must show `{"ok":true,"db":"up","tables":"ok"}`.
 
-## Step 5: Move your data from Vercel
+## Step 5: Move your data from the old site
 
 1. hPanel → VPS → **File manager** (or WinSCP). Upload the backup `.json` from step 1 into `/opt/moviebash/backups/`.
 2. In the terminal:
@@ -82,7 +85,8 @@ cd /opt/moviebash && docker compose exec app node scripts/db-restore.js backups/
 ```
 3. Open the site and the admin. Check bookings, prices and photos.
 
-The restore brings back the old staff accounts too. The restart sets the main admin login back to the one from `.env`.
+The restore brings back the old staff accounts and their passwords too, so log in with your **old** admin password.
+(If you do not remember it, see "Admin password" below.)
 
 ## Step 6: Update Meta (WhatsApp)
 
@@ -93,12 +97,13 @@ The restore brings back the old staff accounts too. The restart sets the main ad
 2. Meta app → **Settings → Basic**: change the Privacy policy URL to `https://yourdomain.com/privacy-policy`
    and the Terms URL to `https://yourdomain.com/terms-and-conditions`. Save.
 
-## Step 7: Switch off Vercel
+## Step 7: Switch off the old site
 
-If Vercel stays on, you have **two sites with two different databases**, and bookings get split.
+If the old site (AWS) stays on, you have **two sites with two different databases**, and bookings get split.
 
-- Vercel → project → **Settings → Git → Disconnect**, then delete or pause the project.
-- Anyone with the old `vercel.app` link should get the new domain.
+- Take the backup of step 1 **just before** you switch, so no booking made in between is lost.
+- AWS Lightsail → your instance → **Stop** (keep it a few days as a spare, then delete it so it stops billing).
+- If GitHub Actions was set up for AWS, change `VPS_HOST` / `VPS_USER` / `VPS_SSH_KEY` to the Hostinger VPS (step 8).
 
 ## Step 8 (optional): Automatic deploy on every GitHub push
 
@@ -138,7 +143,6 @@ Always start with `cd /opt/moviebash`.
 `update.sh` saves a backup first, downloads the new code, rebuilds, restarts and checks the site.
 
 **Admin password:** `ADMIN_PASSWORD` in `.env` creates the admin login the first time. After that, change it in **Admin → Staff**: restarts and updates keep the new password. Forgot it? Add `ADMIN_PASSWORD_RESET=1` to `.env` (`nano .env`), run `bash deploy/update.sh` (the password goes back to `ADMIN_PASSWORD`), then remove that line.
-(If you change it only in the admin panel, it goes back to the `.env` value at the next restart.)
 
 **Backups:** made every night at 12 midnight in `/opt/moviebash/backups` (the last 7 are kept).
 Download one to your PC each week.
@@ -162,9 +166,9 @@ You get an email if the site goes down.
 
 - [ ] `/api/health` shows ok
 - [ ] Home, Book, Gallery pages open on a phone
-- [ ] Admin login works with the **new** password
+- [ ] Admin login works (after the restore: the old site's password)
 - [ ] Old data restored (bookings, prices, photos)
 - [ ] Test booking with a new number: "payment received" message arrives; Confirm → confirmation arrives; admin alert arrives
 - [ ] Meta webhook saved with the new domain
-- [ ] Vercel switched off
+- [ ] Old site (AWS) switched off
 - [ ] UptimeRobot set

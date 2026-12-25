@@ -33,6 +33,7 @@ else
   WA_ADMIN=$(ask "Admin WhatsApp number for payment alerts (10 digits)" "9902923656")
   WA_VERIFY=$(ask "WhatsApp webhook verify token (Enter = generate)" "$(secret 24 16)")
   WA_SECRET=$(ask "Meta App secret (optional, Enter to skip)" "")
+  WA_REPORT=$(ask "WhatsApp number for the 3 AM revenue and 10 PM tomorrow reports (10 digits, Enter to skip)" "")
 
   {
     echo "DOMAIN=${DOMAIN}"
@@ -61,6 +62,11 @@ else
     echo "NEXT_PUBLIC_BUSINESS_PHONE=+91${WA_ADMIN: -10}"
     echo "# Automatic 8:30 PM reminders for tomorrow's bookings (delete this line to turn them off)"
     echo "CRON_SECRET=$(secret 48 40)"
+    echo "# 3:00 AM revenue report and 10:00 PM tomorrow's bookings go to this number (empty = off)"
+    echo "WHATSAPP_REPORT_NUMBER=${WA_REPORT:+91${WA_REPORT: -10}}"
+    echo "# After Meta approves templates 9 and 10 (docs/WHATSAPP_TEMPLATES.md), remove the # from these two lines:"
+    echo "# WHATSAPP_TEMPLATE_DAILY_REPORT=daily_revenue_report"
+    echo "# WHATSAPP_TEMPLATE_TOMORROW_LIST=tomorrow_bookings_list"
   } > .env
   chmod 600 .env
   echo "Saved .env (readable by root only)."

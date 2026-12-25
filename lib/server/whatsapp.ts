@@ -132,7 +132,9 @@ function detailedParams(b: BookingForMessage) {
   // Room left in the longest layout (the confirmation, which also carries phone, occasion, notes and age) once everything else is filled in.
   const room = MESSAGE_LIMIT - fillMessage(MESSAGE_FORMATS.confirmation, [head[0], head[1], phoneText(b), occasionText(b), ...head.slice(2), '', cakeText(b), '', notesText(b), ageText(b), ...tail]).length;
   // Add-ons are what the guest paid for, so they get the room first; the package inclusions (also on the ticket) take the rest.
-  const addOns = shortList(extras, Math.max(90, room - 60));
+  // In bold (*…*, which WhatsApp shows as bold), so the team and the guest do not miss what was paid for.
+  const addOnList = shortList(extras, Math.max(88, room - 62));
+  const addOns = extras.length ? `*${addOnList}*` : addOnList;
   const inclusions = shortList(includes, Math.max(60, room - addOns.length));
   return [...head, inclusions, cakeText(b), addOns, ...tail];
 }

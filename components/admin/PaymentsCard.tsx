@@ -111,7 +111,7 @@ export function PaymentsCard({ bookingId, payments, total, paid, status, role, o
     <section className="card p-5">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="font-sans text-sm font-bold">Payments</h2>
-        {canAdd && <Button size="sm" variant="secondary" onClick={() => setModal({ value: { amount: Math.max(0, balance), method: 'cash', note: '' } })}><Plus className="h-4 w-4" />Add payment</Button>}
+        {canAdd && <Button size="sm" variant="secondary" onClick={() => setModal({ value: { amount: 0, method: 'cash', note: '' } })}><Plus className="h-4 w-4" />Add payment</Button>}
       </div>
       {payments.length === 0 && <p className="text-sm text-navy-soft">{status === 'awaiting_payment' ? 'Not paid yet. Press "Advance received" when the money comes.' : 'No payments recorded yet.'}</p>}
       <ul className="divide-y divide-line">

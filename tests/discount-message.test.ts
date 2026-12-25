@@ -40,7 +40,7 @@ test('a cake the guest pays for, and a custom item such as a custom cake, show t
   const b = { ...booking, cake_name: 'Custom Photo Cake · 1 kg', cake_amount: 1200, items: [{ kind: 'custom' as const, name: 'Custom cake', price: 800, qty: 1 }] };
   const confirmation = composeText('confirmation', b);
   assert.match(confirmation, /Cake: Custom Photo Cake · 1 kg ₹1,200/);
-  assert.match(confirmation, /Add-ons: Custom cake ₹800/);
+  assert.match(confirmation, /Add-ons: \*Custom cake ₹800\*/);
   assert.match(composeText('completed', b), /Cake: Custom Photo Cake · 1 kg ₹1,200/);
 });
 
